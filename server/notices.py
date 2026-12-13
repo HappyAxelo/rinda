@@ -40,7 +40,9 @@ def _chirps_advice(cur: dict, bad: dict) -> str:
         age = None
     if age is not None and age <= 14:
         return (f"CHIRPS rainfall is current to {last}: it is published about a week late, so the newest pass lacks it "
-                "and the gap fills on later runs; the daily job fetches it. ")
+                "and the gap fills on later runs; the daily job fetches it. The model was trained with same-day CHIRPS, which live "
+                "use never has: at the next refit, train it on CHIRPS lagged by 8 days (or without CHIRPS) so training "
+                "matches what is available. ")
     return (f"CHIRPS rainfall stops at {last or 'an unknown date'}: check the CHIRPS step in the daily job's log "
             "(scripts/10_extract_pc.py chirps). ")
 
