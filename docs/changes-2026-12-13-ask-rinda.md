@@ -82,3 +82,16 @@ The button appears on the Overview and at the top of the Ask RINDA panel.
 - The tool result cap went from 6,000 to 7,500 characters so the links fit. Zone reasons are cut to three and facts to two.
 - **Fix:** 5f70c91 failed the Docker check because `places.py` looked two folders above `/app` for the data folder, which
   does not exist in the container. It now has no default there. A test covers this case.
+
+## Later on 13 Dec: CHIRPS in the daily job; daily results published to GitHub
+
+- **CHIRPS rainfall** was never part of the daily job (habitat-forecast/scripts/run_g20_daily.ps1), so it stopped at
+  5 Nov and the forecast ran with it 100% missing. The job now fetches it with the other inputs. The 38 missing days were
+  filled once by hand (data now to 5 Dec; CHIRPS publishes about a week late). The admin notice now tells this normal
+  delay apart from a broken feed.
+- **Publishing** (scripts/publish_daily.py, run at the end of the daily job when it succeeds): commits only the forecast
+  outputs in study/ and pushes main, so Render shows the same forecast as this computer. The outlook and site-forecast
+  tables go every day. The large model-input files (about 40 MB) go only when the site forecast reaches a new satellite
+  pass, roughly every 6 days. It will not push if other unpushed commits would go too, or if GitHub has commits this copy
+  does not; the log says why. Turn it off with `RINDA_DAILY_PUSH=off`. Pushes use the SSH key in ~/.ssh with no prompt.
+- tests/test_publish_daily.py runs it against a throwaway local repository.

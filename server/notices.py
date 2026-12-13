@@ -29,6 +29,22 @@ def _n(kind, key, title, text, need, link=None) -> dict:
     return {"kind": kind, "key": key, "title": title, "text": text, "needed": need, "link": link}
 
 
+def _chirps_advice(cur: dict, bad: dict) -> str:
+    """CHIRPS publishes about a week late, so the newest pass often lacks it: that is a delay, not a fault."""
+    if "chirps" not in bad:
+        return ""
+    last = (cur.get("inputs") or {}).get("chirps_last")
+    try:
+        age = (date.today() - date.fromisoformat(last)).days
+    except (TypeError, ValueError):
+        age = None
+    if age is not None and age <= 14:
+        return (f"CHIRPS rainfall is current to {last}: it is published about a week late, so the newest pass lacks it "
+                "and the gap fills on later runs; the daily job fetches it. ")
+    return (f"CHIRPS rainfall stops at {last or 'an unknown date'}: check the CHIRPS step in the daily job's log "
+            "(scripts/10_extract_pc.py chirps). ")
+
+
 def build() -> list[dict]:
     out = []
     today = date.today()
@@ -58,8 +74,7 @@ def build() -> list[dict]:
         parts = [f"{INPUT_NAMES.get(k, k)} {round(100 * v)}% missing" for k, v in sorted(bad.items(), key=lambda kv: -kv[1])]
         out.append(_n("action", "missing_inputs", "Some forecast inputs are missing in the latest issue",
                       "In the latest 7-day issue: " + "; ".join(parts) + ". The model fills gaps, which lowers accuracy.",
-                      ("Reconnect CHIRPS rainfall (no CHIRPS data reaches the forecast job). " if bad.get("chirps", 0) >= 0.99 else "")
-                      + "Check the extraction logs of the daily job (habitat-forecast/outputs/g20/logs) for the inputs listed."))
+                      _chirps_advice(cur, bad) + "Check the extraction logs of the daily job (habitat-forecast/outputs/g20/logs) for the inputs listed."))
     # 4. model age against its refit schedule
     for h in (7, 14):
         m = ENGINE.models.get(h)
