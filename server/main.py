@@ -39,6 +39,8 @@ import db
 import field as F
 import larva_detect as LD
 import assistant as AS
+import refresh as RF
+import zones as Z
 import geo as G
 import ops
 import planner as P
@@ -94,6 +96,7 @@ async def lifespan(_app):
     D.seed_study_tables()
     V.seed_registry()
     G.site_areas()
+    RF.mark_loaded()
     _release_startup_memory()
     ops.audit("system", "engine.ready", f"engine {ENGINE_VERSION} schema {db.schema_version()}")
     jlog(event="startup", engine=ENGINE_VERSION, demo=S.DEMO, public_read=S.PUBLIC_READ)
@@ -1113,6 +1116,8 @@ api.include_router(reporting.router)
 api.include_router(research.router)
 api.include_router(LD.router)
 api.include_router(AS.router)
+api.include_router(Z.router)
+api.include_router(RF.router)
 app.include_router(api, prefix="/api/v1")
 app.include_router(api, prefix="/api", include_in_schema=False)
 

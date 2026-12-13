@@ -687,7 +687,7 @@ dialog.modal { border-radius: var(--r); }
 
 /* Ask the map: task pane over the right edge of the map (web/js/assistant.js) */
 .askpane { position: absolute; right: 0; top: 0; bottom: 0; width: min(400px, 100%); z-index: 800; background: var(--s1); border-left: 1px solid var(--line);
-  box-shadow: -8px 0 32px rgba(38,51,46,.14); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  box-shadow: -8px 0 32px rgba(38,51,46,.14); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .askpane[hidden] { display: none; }
 .askpane > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .askpane h3 { margin: 0 0 2px; font-size: 16px; font-weight: 650; }
@@ -706,5 +706,27 @@ dialog.modal { border-radius: var(--r); }
 @keyframes hlpulse { 50% { stroke-opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .hl-ring { animation: none; } }
 @media (max-width: 600px) { .askpane { width: 100%; } }
+/* Ask RINDA beside every page (not the map), opened from a floating button */
+.askpane.floating { position: fixed; top: 0; right: 0; bottom: 0; z-index: 1200; box-shadow: -8px 0 24px rgba(0,0,0,.08); }
+.ask-fab { position: fixed; right: 20px; bottom: 20px; z-index: 1100; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px 0 14px;
+  border: 0; border-radius: 22px; background: var(--brand); color: #fff; font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.ask-fab svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+.ask-fab:hover { filter: brightness(1.08); } .ask-fab[hidden] { display: none; }
+.ask-fab:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+/* Update forecast control (assistant header and Overview) */
+.ask-refresh { padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--s2, transparent); font-size: 12.5px; }
+.ask-refresh:empty { padding: 0; border: 0; }
+.rf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--ink-2); }
+.rf .rf-line { flex: 1 1 200px; line-height: 1.4; }
+.rf.running .rf-line::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--signal); animation: rfpulse 1.2s infinite; }
+@keyframes rfpulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .rf.running .rf-line::before { animation: none; } }
+.zone-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.zone-row:last-child { border-bottom: 0; }
+.zone-row .zr { font-weight: 700; font-size: 18px; color: var(--ink-3); }
+.zone-row .zn { font-weight: 650; } .zone-row .zs { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 12.5px; text-align: right; }
+.zone-row .zs a { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; } .zone-row .zs svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; }
+.zone-row ul { margin: 4px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; } .zone-row li { margin: 1px 0; }
+.zone-row .za { grid-column: 2 / 4; font-size: 13px; color: var(--ink); background: var(--brand-soft); border-radius: 6px; padding: 6px 8px; margin-top: 4px; }
 .ask-tbl { overflow-x: auto; margin: 0 0 6px; } .ask-tbl table { border-collapse: collapse; font-size: 12.5px; }
 .ask-tbl th, .ask-tbl td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; white-space: nowrap; }

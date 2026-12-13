@@ -1,12 +1,27 @@
 // National situation overview. Every number is a count of records; a count with
 // no records behind it reads "No data available".
 import { api, card, icon, esc, fmt, stat, pill, auditNote, empty, makeMap, css, opStatus, chart } from '../ui.js';
+import { mountRefresh } from '../assistant.js';
 
 let map;
 export function destroy() { map?.remove(); map = null; }
 
 const F = { start: '', end: '', province: '', district: '', sector: '', cell: '', source: '', evidence: '' };
 const PROVINCES = ['Kigali City', 'Eastern', 'Northern', 'Southern', 'Western'];
+
+// Highest-risk zones: ranked by expected new-water points, each with the model's reasons, facts and a local action.
+function zonesHTML(z) {
+  if (!z?.zones?.length) return '';
+  const rows = z.zones.map((r) => `<div class="zone-row">
+    <span class="zr">${r.rank}</span>
+    <div><span class="zn">Zone ${esc(r.zone)}</span> <span class="hint">${r.points_with_signal ? `${r.points_with_signal} point${r.points_with_signal > 1 ? 's' : ''} with a signal` : 'no point at the alert line'}${r.outlook_places ? ` · ${r.outlook_places} outlook place${r.outlook_places > 1 ? 's' : ''}` : ''}</span>
+      <ul>${r.why_model.slice(0, 3).map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>
+    <div class="zs"><b style="font-size:15px;color:var(--ink)">${r.expected_new_water_points}</b><br>expected of ${r.points}<br><a href="${r.link}">Map ${icon('arrow')}</a></div>
+    <div class="za">${esc(r.action)}</div></div>`).join('');
+  return card(`Highest-risk zones, next ${z.horizon_days} days`, rows, { flush: true,
+    sub: `Site forecast issued ${esc(fmt.date(z.issue_date))}, check by ${esc(fmt.date(z.target_date))} · ${esc(z.zone_kind)}s`,
+    foot: `<span>${esc(z.how_ranked)} ${esc(z.zone_note)}</span>` });
+}
 
 // One line for the folded site forecast: when it was issued, whether it is current, and what it found.
 function siteSummary(ol) {
@@ -25,6 +40,7 @@ export async function render(el, st) {
     <div><h1>National situation overview</h1><p>Surveillance coverage, evidence held and work outstanding.</p></div>
     <div class="actions"><a class="btn primary" href="#/map">${icon('map')}Open surveillance map</a></div>
   </div>
+  <div class="note" id="ovRefresh" style="margin-bottom:14px"></div>
   <form class="filterbar" id="ovF" aria-label="Filters">
     <div class="field"><label for="fS">From</label><input type="date" id="fS" value="${F.start}"></div>
     <div class="field"><label for="fE">To</label><input type="date" id="fE" value="${F.end}"></div>
@@ -37,6 +53,7 @@ export async function render(el, st) {
     <button type="button" class="btn ghost" id="fReset">${icon('reset')}Reset</button>
   </form>
   <div id="ovBody"></div>`;
+  mountRefresh(el.querySelector('#ovRefresh'));
   const read = () => { F.start = v('fS'); F.end = v('fE'); F.province = v('fP'); F.district = v('fD'); F.sector = v('fSe'); F.cell = v('fC'); F.source = v('fSo'); F.evidence = v('fEv'); };
   const v = (id) => document.getElementById(id).value;
   el.querySelector('#ovF').addEventListener('change', () => { read(); load(); });
@@ -44,10 +61,11 @@ export async function render(el, st) {
 
   async function load() {
     const body = document.getElementById('ovBody');
-    const [o, ol, g20] = await Promise.all([api.get(`/api/overview?${qs()}`), api.get('/api/outlook'), api.get('/api/map/grid20').catch(() => null)]);
+    const [o, ol, g20, zr] = await Promise.all([api.get(`/api/overview?${qs()}`), api.get('/api/outlook'), api.get('/api/map/grid20').catch(() => null),
+      api.get('/api/zones/risk?h=7&limit=5').catch(() => null)]);
     const c = o.counts, cov = o.coverage;
     const where = cov.onboarded ? '' : `<div class="note warn" style="margin-bottom:18px">${icon('info')} <b>${esc(cov.area)} is not onboarded.</b> ${esc(cov.note)}</div>`;
-    body.innerHTML = `${where}${dailyHTML(g20)}${g20?.available ? `<details style="margin:-6px 0 18px"><summary class="hint" style="cursor:pointer">${siteSummary(ol)}</summary>${outlookHTML(ol)}</details>` : outlookHTML(ol)}
+    body.innerHTML = `${where}${dailyHTML(g20)}${zr ? `<div style="margin-bottom:18px">${zonesHTML(zr)}</div>` : ''}${g20?.available ? `<details style="margin:-6px 0 18px"><summary class="hint" style="cursor:pointer">${siteSummary(ol)}</summary>${outlookHTML(ol)}</details>` : outlookHTML(ol)}
     <div class="stats">
       ${stat('Geographic coverage', cov.onboarded ? `${cov.operational_sectors} sector` : null, cov.onboarded ? 'Gikomero, Gasabo District. Pilot only.' : '', 'map')}
       ${stat('Registered monitoring locations', c.registered_locations, cov.onboarded && !F.cell ? `${cov.sites_in_sector} inside the sector, ${cov.sites_outside_sector} around it` : '', 'pin')}

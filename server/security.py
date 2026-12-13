@@ -55,15 +55,16 @@ _SUPERVISOR = {"assign:task", "review:observation", "authorize:intervention", "r
 _PROGRAMME = {"read:me", "export:report", "read:alerts"}
 # Analyst workspace: data registry and training. Approval of a model is separate.
 _MODELS = {"read:models", "manage:data", "train:model"}
+_RUN = {"run:forecast"}   # start the forecast job now (server/refresh.py); it changes no record, only refreshes the forecast
 PERMS = {
     "viewer": _READ,
     "field_officer": _READ | _FIELD | {"record:intervention"},
     # flies approved missions and records what happened; sees field records for its targets, decides nothing
     "drone_operator": _READ | {"read:field", "read:alerts", "plan:mission", "upload:flightlog", "record:intervention"},
-    "analyst": _READ | _ANALYST | _MODELS | {"read:me"},
-    "supervisor": _READ | _FIELD | _ANALYST | _SUPERVISOR,
+    "analyst": _READ | _ANALYST | _MODELS | _RUN | {"read:me"},
+    "supervisor": _READ | _FIELD | _ANALYST | _SUPERVISOR | _RUN,
     "programme_manager": _READ | _PROGRAMME,
-    "admin": _READ | _FIELD | _ANALYST | _SUPERVISOR | _PROGRAMME | _MODELS | {"admin:users", "admin:system", "decide:model"},
+    "admin": _READ | _FIELD | _ANALYST | _SUPERVISOR | _PROGRAMME | _MODELS | _RUN | {"admin:users", "admin:system", "decide:model"},
 }
 
 SESSION_HOURS = 12

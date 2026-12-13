@@ -1,6 +1,7 @@
 import { api, disposeAll, drawer, toast, icon, fmt, esc, newScope, modal, banner, auditNote } from './ui.js';
 import { flushQueue, queued } from './offline.js';
 import { t, getLang, setLang } from './i18n.js';
+import { mountGlobalAssistant } from './assistant.js';
 
 export const state = {
   boot: null, h: 7, date: null, user: null, meta: null,
@@ -368,6 +369,7 @@ async function boot() {
   shell.hidden = false;
   await refreshMeta();
   await route();
+  mountGlobalAssistant();
   refreshBadges();
   net();
   onboarding();

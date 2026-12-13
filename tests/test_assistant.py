@@ -65,14 +65,17 @@ def test_every_tool_reads_real_data_with_internal_links(roles):
     from security import User
     u = User(me["id"], me["email"], me["name"], me["role"])
     cases = {"situation": {}, "daily_outlook": {"limit": 5}, "site_forecast": {"horizon": 7, "limit": 5}, "location": {"id": "G0442"},
-             "satellite_water": {"limit": 5}, "weather": {}, "field_and_operations": {}, "sensors": {}, "search": {"query": "G04"}, "reliability": {}}
+             "satellite_water": {"limit": 5}, "weather": {}, "field_and_operations": {}, "sensors": {}, "search": {"query": "G04"}, "reliability": {},
+             "zone_risk": {"limit": 5}, "explain_location": {"id": "G0442"}, "forecast_status": {}}
     assert set(cases) == set(AS.TOOL_FN)
     for name, args in cases.items():
         out, err = AS._run_tool(name, args, u)
         assert not err, (name, out[:300])
         links = [v for k, v in _walk(json.loads(out)) if k and ("link" in k or k.endswith("_page") or k == "dossier") and v]
         assert all(isinstance(x, str) and x.startswith("#/") for x in links), (name, links[:3])
-        if name in ("situation", "daily_outlook", "satellite_water", "reliability"):
+        if name in ("zone_risk", "explain_location"):
+            assert len(out) <= AS.TOOL_CHARS, (name, len(out))         # sent whole, never cut mid-JSON
+        if name in ("situation", "daily_outlook", "satellite_water", "reliability", "zone_risk"):
             assert links, name
         assert len(out) < 20000, (name, len(out))                  # small enough for free-plan token limits
     assert AS._run_tool("daily_outlook", {"limit": "ten"}, u)[1]   # bad input is reported to the model, not run

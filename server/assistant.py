@@ -1,4 +1,4 @@
-"""Ask the map: questions about RINDA's map answered from live data, with links that open the answer on the map.
+"""Ask RINDA (formerly "Ask the map"): questions about RINDA's map answered from live data, with links that open the answer on the map.
 
 A free chat model answers through read-only tools that call RINDA's own map functions as the signed-in user, so it sees
 exactly what that user may see. Each tool result carries ready-made map links; the panel renders only links into RINDA
@@ -83,7 +83,7 @@ def settings() -> dict:
     has_key = bool(_api_key()) or not p["needs_key"]
     reason = None
     if not opted_in:
-        reason = "Ask the map is switched off on this installation (RINDA_ASSISTANT is not set to on)."
+        reason = "Ask RINDA is switched off on this installation (RINDA_ASSISTANT is not set to on)."
     elif not has_key:
         reason = f"No API key is configured for {p['name']} (RINDA_LLM_API_KEY or ~/.rinda/llm_api_key)."
     return {"enabled": reason is None, "reason": reason, "provider": p["key"], "model": p["model"],
@@ -296,6 +296,53 @@ def t_reliability(u: User, a: dict) -> dict:
             "links": {"model_assurance_page": "#/assurance", "research_alignment_page": "#/research", "daily_outlook_on_map": map_link("grid")}}
 
 
+def t_zone_risk(u: User, a: dict) -> dict:
+    import zones
+    r = zones.ranking(u, h=a.get("horizon") or 7, limit=min(a.get("limit") or 4, 6), in_sector_only=bool(a.get("in_sector_only")), zone=a.get("zone"))
+    keep = ("rank", "zone", "expected_new_water_points", "points", "points_with_signal", "outlook_places", "outlook_max_chance", "field",
+            "why_model", "facts", "action", "link")
+    r["zones"] = [{k: z[k] for k in keep if z.get(k) not in (None, 0, [])} | {"top_points": [x["id"] for x in z["top_points"]]} for z in r["zones"]]
+    r.pop("caution", None)                             # the system prompt carries the rules; keep within free token limits
+    return r
+
+
+def t_explain_location(u: User, a: dict) -> dict:
+    from engine import ENGINE
+    import zones
+    sid = str(a.get("id", "")).strip().upper()
+    h = 14 if a.get("horizon") == 14 else 7
+    d = SV.store().dates(h)[-1]
+    try:
+        e = ENGINE.explain(h, sid, d, top=6)
+    except KeyError:
+        e = {"available": False}
+    if not e.get("available"):
+        return {"available": False, "message": f"No site forecast for {sid} on the latest issue ({d}). Ids are G0000-G0599."}
+    fam = {f["family"]: f["contribution"] for f in e["families"]}
+    _, why = zones._reasons(fam)
+    site = SV.store().sites.set_index("site_id").loc[sid]
+    return {"id": sid, "issue_date": d, "horizon_days": h, "probability": round(e["probability"], 3), "decision": e["decision"],
+            "zone": zones.zone_of(float(site.latitude), float(site.longitude)),
+            "why_model": why, "top_inputs": [{"input": x["feature"], "group": x["family"], "value": x["value"], "push": round(x["contribution"], 2)} for x in e["drivers"]],
+            "missing_inputs": len(e["missing_inputs"]), "radar_outcome_if_known": e["label_observed"],
+            "how_to_read": "push is the input's contribution on the log-odds scale: positive raises the chance of new water, negative lowers it.",
+            "link": map_link("forecast", h=h, date=d, focus=sid), "dossier": dossier_link(sid)}
+
+
+def t_forecast_status(u: User, a: dict) -> dict:
+    import refresh
+    from datetime import date
+    s = refresh.status(u)
+    out = {k: s.get(k) for k in ("status", "phase", "started_utc", "finished_utc", "message", "site_forecast_latest_issue", "daily_outlook_issue",
+                                 "daily_outlook_radar_pass", "available", "reason", "can_run")}
+    out["today"] = date.today().isoformat()
+    out["how_to_update"] = ("Press 'Update forecast' (top of this panel or on the Overview) to download new satellite passes and issue a new forecast; "
+                            "it takes about 15 minutes. It also runs automatically every day at 06:00." if s["available"] and s["can_run"] else
+                            s["reason"] or "Updating the forecast needs an analyst, supervisor or administrator account.")
+    out["note"] = "A new forecast needs a new Sentinel-1 radar pass (about every 6 days here); updating on a day with no new pass re-issues the same forecast."
+    return out
+
+
 def _obj(props: dict, required: list[str] | None = None) -> dict:
     return {"type": "object", "properties": props, "required": required or [], "additionalProperties": False}
 
@@ -321,14 +368,23 @@ TOOLS = [
     ("sensors", "IoT node status and readings.", _obj({}), t_sensors),
     ("search", "Find a location, habitat or area by code or name.", _obj({"query": {"type": "string"}}, ["query"]), t_search),
     ("reliability", "How trustworthy the forecasts are: audit, measured skill, rules of use.", _obj({}), t_reliability),
+    ("zone_risk", "Which ZONES (2 km squares like C4, or cells) face the highest risk of new water and WHY: ranked, with the model's reasons, "
+     "facts from records and a local action for each. Use for 'which area/zone/part is most at risk', 'where should teams go', 'why there'. "
+     "Set in_sector_only only when the user asks about inside the sector.",
+     _obj({"horizon": {"type": "integer", "enum": [7, 14]}, "in_sector_only": {"type": "boolean"},
+           "zone": {"type": "string", "description": "one zone, e.g. D1"}, "limit": {"type": "integer"}}), t_zone_risk),
+    ("explain_location", "Why the model gives one monitoring location (G0000-G0599) its forecast: main inputs pushing it up or down.",
+     _obj({"id": {"type": "string"}, "horizon": {"type": "integer", "enum": [7, 14]}}, ["id"]), t_explain_location),
+    ("forecast_status", "Is the forecast up to date: issue dates, whether an update is running, how to update it.", _obj({}), t_forecast_status),
 ]
 TOOL_FN = {n: f for n, _, _, f in TOOLS}
 STATUS = {"situation": "Reading today's situation", "daily_outlook": "Checking the daily new-water outlook", "site_forecast": "Checking the site forecast",
           "location": "Opening the location record", "satellite_water": "Reading the latest radar pass", "weather": "Reading the weather record",
           "field_and_operations": "Reading field and operations records", "sensors": "Checking the sensor nodes", "search": "Searching",
-          "reliability": "Checking forecast reliability"}
+          "reliability": "Checking forecast reliability", "zone_risk": "Ranking zones by risk", "explain_location": "Reading the model's reasons",
+          "forecast_status": "Checking how current the forecast is"}
 
-SYSTEM = """You answer questions about RINDA's surveillance map for the Gikomero Sector pilot (Gasabo District, Rwanda) for malaria larval source management staff.
+SYSTEM = """You are Ask RINDA, the question panel of RINDA, the vector surveillance system of the Gikomero Sector pilot (Gasabo District, Rwanda), used by malaria larval source management staff.
 
 How to answer
 - Use the tools for every fact. Never invent a number, date, place or status; if a tool does not have it, say so plainly.
@@ -341,13 +397,21 @@ How to answer
   the daily outlook covers 20 m places (ids G20-..., tool daily_outlook). Keep follow-up questions on the product the conversation is about.
 - Quote counts exactly as the tool states them, with what they count (a tool's "summary" sentence can be used as written).
 - Never work out dates or ages yourself; use the dates and *_age_days values the tools give.
+- "Which zone/area is most at risk, and why": use zone_risk. Name the top zones, give for each the reasons in why_model and facts in plain
+  words, and its action. Say once how zones are ranked (how_ranked, in one sentence), what a zone is (zone_note) and which area the
+  ranking covers (scope). Quote expected_new_water_points as "expected new-water points". "Why is this place high":
+  explain_location for G0000-G0599, location for others.
+- "Is the forecast up to date / update the forecast": use forecast_status. You cannot start an update yourself; tell the user how (how_to_update).
+- General questions (malaria, Anopheles ecology, larval source management, how satellite water detection or the forecast method works,
+  what a term means) may be answered briefly from general knowledge; start such an answer with "General knowledge, not from RINDA's records:".
+  Facts about this area, its data or its people always come from the tools.
 
 Rules that always hold
 - Forecasts and outlook places are research-only leads for inspection. They are not breeding sites and never authorise treatment.
 - Water is not breeding: a place counts as an Anopheles habitat only when larvae are found by dipping. Treatment needs a larval sample, a suitability assessment and a supervisor's authorisation.
 - Inland (away from Lake Muhazi), forecast water has not been confirmed by Sentinel-2; say "check on foot" for inland places.
 - If data is stale or missing, say so instead of guessing. Do not give medical advice.
-- Questions outside the map, the data or larval source management: say briefly that you answer questions about RINDA's map and data."""
+- Questions unrelated to malaria, vector control, RINDA or its data: answer in one sentence that you help with RINDA, its data and malaria vector control."""
 
 
 # ------------------------------------------------------------------ model loop (OpenAI-style chat completions, streamed)
@@ -549,7 +613,7 @@ def ask(b: AskIn, u: User = Depends(require("read:forecast"))):
     if not st["enabled"]:
         raise HTTPException(409, st["reason"])
     if u.id is None:
-        raise HTTPException(401, "Sign in to ask the map.")
+        raise HTTPException(401, "Sign in to ask RINDA.")
     if not _rate_ok(str(u.id)):
         raise HTTPException(429, "You have reached the hourly limit for questions. Please try again later.")
     return StreamingResponse(answer_stream(b.question.strip(), b.conversation_id, u), media_type="text/event-stream",
