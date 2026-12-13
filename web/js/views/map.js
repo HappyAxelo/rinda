@@ -130,6 +130,33 @@ export async function render(el, st) {
   if (hl.length) highlight(hl);
   const focus = q.get('focus');
   if (focus) locate(focus);
+  const at = (q.get('at') || '').match(/^(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)$/);
+  if (at) pinAt([+at[1], +at[2]], q.get('label'));
+  if (q.get('cell')) showCell(q.get('cell'), !hl.length && !at && !focus);
+}
+
+// Fit the map once it has a real size (see highlight below: while a dialog is open the map is a sliver).
+function whenSized(fn) {
+  let tries = 0;
+  const go = () => { if (!map) return true; map.invalidateSize(); const sz = map.getSize(); if (sz.x < 200 || sz.y < 200) return false; fn(); return true; };
+  const timer = setInterval(() => { if (go() || ++tries > 60) { clearInterval(timer); setTimeout(go, 600); } }, 250);
+}
+
+// #/map?at=lat,lon&label=...: a pin at an exact position, from a place in an answer.
+function pinAt(p, label) {
+  const m = L.marker(p, { title: label || '' }).addTo(map);
+  m.bindTooltip(`<b>${esc(label || 'Selected place')}</b><br>${p[0].toFixed(5)}, ${p[1].toFixed(5)}`, { direction: 'top', offset: [-14, -14], permanent: true });
+  whenSized(() => map.setView(p, 17));
+}
+
+// #/map?cell=Name (Sector): the cell's outline, and the map zoomed to it.
+async function showCell(name, zoom = true) {
+  try {
+    const f = await api.get(`/api/places/cell?name=${encodeURIComponent(name)}`);
+    const lyr = L.geoJSON(f, { style: { color: css('--terra'), weight: 3, fillOpacity: 0.06, dashArray: '6 4' }, interactive: false }).addTo(map);
+    L.marker(f.properties.centre, { opacity: 0, interactive: false }).bindTooltip(`<b>${esc(f.properties.where)}</b>`, { permanent: true, direction: 'center', className: 'cell-label' }).addTo(map);
+    if (zoom) whenSized(() => map.fitBounds(lyr.getBounds(), { padding: [30, 30], maxZoom: 16 }));
+  } catch (e) { toast(e.message, true); }
 }
 
 // Rings around the places an answer names, and the map zoomed to them.

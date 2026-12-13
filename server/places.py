@@ -17,17 +17,27 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException
+
 from engine import ROOT
+from security import User, require
+
+router = APIRouter(tags=["places"])
 
 BBOX = (30.14, -1.97, 30.30, -1.81)          # lon0, lat0, lon1, lat1: the monitoring area with a margin
-DEFAULT_GADM = ROOT.parents[1] / "07_Data" / "Satellite_Repository" / "04_Geospatial_Boundaries" / "Source_Files" / "gadm4.json"
+# The user's data folder sits two levels above the app (My PhD/08_Code/rinda-platform). In a container the app is at /app,
+# which has no such parent: then there is no default and cells come only from RINDA_GADM_FILE.
+_UP = ROOT.parents[1] if len(ROOT.parents) > 1 else None
+DEFAULT_GADM = _UP / "07_Data" / "Satellite_Repository" / "04_Geospatial_Boundaries" / "Source_Files" / "gadm4.json" if _UP else None
 OSM_FILE = ROOT / "config" / "geo" / "osm_places.json"
 DIRS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 
 
 def gadm_file() -> Path:
     p = os.environ.get("RINDA_GADM_FILE", "").strip()
-    return Path(p) if p else DEFAULT_GADM
+    return Path(p) if p else (DEFAULT_GADM or Path("/nonexistent/gadm4.json"))
 
 
 def _rings(g: dict) -> list:
@@ -132,18 +142,51 @@ def label(c: dict | None) -> str | None:
     return f"{c['cell']} cell, {c['sector']} sector, {c['district']} district" if c else None
 
 
-def describe(lat: float | None, lon: float | None) -> dict:
-    """Everything a field team needs to find a position."""
+def zone_name(c: dict) -> str:
+    return f"{c['cell']} ({c['sector']})"
+
+
+def at_link(lat: float, lon: float, name: str | None = None, layers: str = "forecast,grid") -> str:
+    """#/map link that opens the map at a position with a labelled pin."""
+    q = f"#/map?layers={layers}&at={float(lat):.5f},{float(lon):.5f}"
+    return q + (f"&label={quote(name[:60], safe='')}" if name else "")
+
+
+def cell_link(c: dict, layers: str = "forecast,grid", highlight: list[str] | None = None) -> str:
+    """#/map link that draws the cell's outline and zooms to it."""
+    q = f"#/map?layers={layers}&cell={quote(zone_name(c), safe='')}"
+    return q + (f"&highlight={','.join(highlight[:40])}" if highlight else "")
+
+
+def describe(lat: float | None, lon: float | None, name: str | None = None) -> dict:
+    """Everything a field team needs to find a position, with links that open the map there."""
     if lat is None or lon is None:
         return {}
     c = cell_at(lat, lon)
     n = near(lat, lon)
-    out = {"lat": round(float(lat), 5), "lon": round(float(lon), 5), "coordinates": f"{float(lat):.5f}, {float(lon):.5f}"}
+    out = {"lat": round(float(lat), 5), "lon": round(float(lon), 5), "coordinates": f"{float(lat):.5f}, {float(lon):.5f}",
+           "map_link": at_link(lat, lon, name or f"{float(lat):.5f}, {float(lon):.5f}")}
     if c:
-        out |= {"cell": c["cell"], "sector": c["sector"], "district": c["district"], "where": label(c)}
+        out |= {"cell": c["cell"], "sector": c["sector"], "district": c["district"], "where": label(c), "cell_link": cell_link(c)}
     if n:
         out["near"] = n["text"]
     return out
+
+
+def cell_by_name(name: str) -> dict | None:
+    q = name.strip().lower()
+    return next((c for c in cells() if zone_name(c).lower() == q), None) or \
+        next((c for c in cells() if c["cell"] and c["cell"].lower() == q.split(" (")[0]), None)
+
+
+@router.get("/places/cell")
+def get_cell(name: str, u: User = Depends(require("read:forecast"))):
+    """One cell's outline for the map (GADM 4.1, read from this computer's data folder; not bundled)."""
+    c = cell_by_name(name)
+    if not c:
+        raise HTTPException(404, f"No cell named {name[:60]} is loaded on this installation.")
+    return {"type": "Feature", "geometry": c["geometry"],
+            "properties": {"name": zone_name(c), "where": label(c), "centre": c["centre"], "source": "GADM 4.1 (not official NISR boundaries)"}}
 
 
 def find(name: str) -> list[dict]:
@@ -154,7 +197,7 @@ def find(name: str) -> list[dict]:
     hits = []
     for c in cells():
         if c["cell"] and c["cell"].lower().startswith(q):
-            hits.append({"type": "cell", "name": c["cell"], "where": label(c), "lat": c["centre"][0], "lon": c["centre"][1]})
+            hits.append({"type": "cell", "name": c["cell"], "where": label(c), "lat": c["centre"][0], "lon": c["centre"][1], "link": cell_link(c)})
     sectors = {}
     for c in cells():
         if c["sector"] and c["sector"].lower().startswith(q):
@@ -164,6 +207,6 @@ def find(name: str) -> list[dict]:
         hits.append({"type": "sector", "name": s, "district": c["district"], "cells": cs})
     for v in villages():
         if v["name"].lower().startswith(q) or f" {q}" in v["name"].lower():
-            d = describe(v["lat"], v["lon"])
-            hits.append({"type": v.get("kind") or "place", "name": v["name"], **{k: d.get(k) for k in ("where", "lat", "lon")}})
+            d = describe(v["lat"], v["lon"], v["name"])
+            hits.append({"type": v.get("kind") or "place", "name": v["name"], **{k: d.get(k) for k in ("where", "lat", "lon")}, "link": d["map_link"]})
     return hits[:15]

@@ -257,13 +257,13 @@ def ranking(u: User, h: int = 7, limit: int = 8, in_sector_only: bool = False, z
         rows.append({
             "zone": z, "kind": zone_kind(), "centre": zone_centre(z), "where": _zone_where(z, pts),
             "expected_new_water_points": round(sum(x["p"] for x in pts), 2), "points": len(pts), "points_with_signal": len(high),
-            "points_unclassified": len(unclassified), "top_points": [{"id": x["id"], "probability": round(x["p"], 3), "category": x["category"], **P.describe(x["lat"], x["lon"])} for x in top],
+            "points_unclassified": len(unclassified), "top_points": [{"id": x["id"], "probability": round(x["p"], 3), "category": x["category"], **P.describe(x["lat"], x["lon"], x["id"])} for x in top],
             "outlook_top_places": [{"id": p["id"], "chance_max": round(p["p_max"], 3), "peak_date": p["peak_date"], "area_m2": p["area_m2"],
-                                    "zone": p["zone"], **P.describe(p["lat"], p["lon"])} for p in pl[:3]],
+                                    "zone": p["zone"], **P.describe(p["lat"], p["lon"], p["id"])} for p in pl[:3]],
             "outlook_places": len(pl), "outlook_max_chance": round(pl[0]["p_max"], 3) if pl else None,
             "outlook_area_ha": round(sum(p["area_m2"] for p in pl) / 1e4, 2) if pl else 0,
             "field": dict(fz) if fz else None, "why_model": why, "drivers": drivers, "facts": facts, "action": action,
-            "link": SV_link(h, d, [x["id"] for x in pts[:10]], top[0]["id"] if top else None),
+            "link": _zone_link(z, h, d, pts),
             "outlook_link": f"#/map?layers=grid&highlight={','.join(p['id'] for p in pl[:25])}" if pl else None,
         })
     rows.sort(key=lambda r: (-r["expected_new_water_points"], -r["outlook_places"]))
@@ -303,6 +303,15 @@ def _zone_where(z: str, pts: list[dict]) -> str | None:
     if _mode() == "cells" and pts:
         return P.describe(pts[0]["lat"], pts[0]["lon"]).get("where")
     return None
+
+
+def _zone_link(z: str, h: int, d: str, pts: list[dict]) -> str:
+    """Opens the map on the zone: the cell outline with its points ringed, or (squares) the points themselves."""
+    if _mode() == "cells" and pts:
+        c = P.cell_at(pts[0]["lat"], pts[0]["lon"])
+        if c:
+            return P.cell_link(c, highlight=[x["id"] for x in pts[:10]]) + f"&h={h}&date={d}"
+    return SV_link(h, d, [x["id"] for x in pts[:10]], pts[0]["id"] if pts else None)
 
 
 def SV_link(h: int, d: str, ids: list[str], focus: str | None) -> str:

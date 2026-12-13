@@ -183,3 +183,37 @@ def test_admin_notices_list_what_accuracy_needs(roles):
     acts = roles["admin"].get("/api/v1/overview").json()["actions"]
     assert any(a["key"] == "notices" and a["route"] == "#/admin" for a in acts)
     assert not any(a["key"] == "notices" for a in roles["supervisor"].get("/api/v1/overview").json()["actions"])
+
+
+def test_every_place_links_to_the_map(roles):
+    import re
+    import places
+    d = places.describe(-1.84703, 30.23487, "G0268")
+    assert d["map_link"] == "#/map?layers=forecast,grid&at=-1.84703,30.23487&label=G0268"
+    j = roles["viewer"].get("/api/v1/zones/risk?limit=3").json()
+    for z in j["zones"]:
+        assert z["link"].startswith("#/map?") and all(p["map_link"].startswith("#/map?") and "&at=" in p["map_link"] for p in z["top_points"])
+        assert not re.search(r"[\s()]", z["link"])                     # safe inside a Markdown link
+    if not places.cells():
+        pytest.skip("GADM cell file not on this machine")
+    assert d["cell_link"] == "#/map?layers=forecast,grid&cell=Gasagara%20%28Gikomero%29"
+    assert "&cell=" in j["zones"][0]["link"] and "&highlight=" in j["zones"][0]["link"]
+    f = roles["viewer"].get("/api/v1/places/cell?name=Gasagara%20(Gikomero)").json()
+    assert f["geometry"]["type"] in ("Polygon", "MultiPolygon") and f["properties"]["where"].startswith("Gasagara cell, Gikomero")
+    assert roles["viewer"].get("/api/v1/places/cell?name=Nowhere").status_code == 404
+
+
+def test_places_loads_when_the_app_sits_at_the_filesystem_root(monkeypatch):
+    """In the Docker image the app is /app: there is no data folder above it, and start-up must not fail (5f70c91 did)."""
+    import importlib
+    from pathlib import PurePosixPath
+    import engine
+    import places
+    monkeypatch.setattr(engine, "ROOT", PurePosixPath("/app"))
+    monkeypatch.delenv("RINDA_GADM_FILE", raising=False)
+    try:
+        m = importlib.reload(places)
+        assert m.DEFAULT_GADM is None and not m.gadm_file().exists()
+    finally:
+        monkeypatch.undo()
+        importlib.reload(places)

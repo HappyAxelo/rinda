@@ -14,10 +14,10 @@ function zonesHTML(z) {
   if (!z?.zones?.length) return '';
   const rows = z.zones.map((r) => `<div class="zone-row">
     <span class="zr">${r.rank}</span>
-    <div><span class="zn">${r.where ? esc(r.where) : `Zone ${esc(r.zone)}`}</span> <span class="hint">${r.points_with_signal ? `${r.points_with_signal} point${r.points_with_signal > 1 ? 's' : ''} with a signal` : 'no point at the alert line'}${r.outlook_places ? ` · ${r.outlook_places} outlook place${r.outlook_places > 1 ? 's' : ''}` : ''}</span>
+    <div><a class="zn" href="${r.link}" title="Open this ${esc(r.kind)} on the map">${r.where ? esc(r.where) : `Zone ${esc(r.zone)}`}</a> <span class="hint">${r.points_with_signal ? `${r.points_with_signal} point${r.points_with_signal > 1 ? 's' : ''} with a signal` : 'no point at the alert line'}${r.outlook_places ? ` · ${r.outlook_places} outlook place${r.outlook_places > 1 ? 's' : ''}` : ''}</span>
       <ul>${r.why_model.slice(0, 3).map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>
     <div class="zs"><b style="font-size:15px;color:var(--ink)">${r.expected_new_water_points}</b><br>expected of ${r.points}<br><a href="${r.link}">Map ${icon('arrow')}</a></div>
-    <div class="za">${esc(r.action)}</div></div>`).join('');
+    <div class="za">${esc(r.action)}${r.top_points?.length ? `<div class="zp">${r.top_points.slice(0, 3).map((x) => `<a href="${x.map_link}" title="Open this point on the map">${icon('pin')}${esc(x.id)} · ${esc(x.coordinates)}</a>`).join('')}</div>` : ''}</div></div>`).join('');
   return card(`Highest-risk zones, next ${z.horizon_days} days`, rows, { flush: true,
     sub: `Site forecast issued ${esc(fmt.date(z.issue_date))}, check by ${esc(fmt.date(z.target_date))} · ${esc(z.zone_kind)}s`,
     foot: `<span>${esc(z.how_ranked)} ${esc(z.zone_note)}</span>` });

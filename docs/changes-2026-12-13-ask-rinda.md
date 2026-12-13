@@ -72,3 +72,13 @@ The button appears on the Overview and at the top of the Ask RINDA panel.
 - **Update forecast button after sign-in**: the panel and button now re-check permissions on sign-in and sign-out.
   Before, they kept the signed-out state until a reload.
 - Tests: 96 pass with the GADM file; 95 pass and 1 is skipped without it, as on CI.
+
+## Later on 13 Dec: places link to the map; container fix
+
+- Every place opens the map where it is. A point links to `#/map?at=lat,lon&label=ID`, which drops a labelled pin and
+  zooms to it. A cell links to `#/map?cell=Name (Sector)`, which draws the cell outline from the new
+  `GET /api/v1/places/cell` (GADM, local only) and zooms to it. Ask RINDA writes these links into its answers. The
+  Overview zone card links each cell name and its top three points.
+- The tool result cap went from 6,000 to 7,500 characters so the links fit. Zone reasons are cut to three and facts to two.
+- **Fix:** 5f70c91 failed the Docker check because `places.py` looked two folders above `/app` for the data folder, which
+  does not exist in the container. It now has no default there. A test covers this case.

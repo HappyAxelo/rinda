@@ -37,7 +37,7 @@ router = APIRouter(tags=["assistant"])
 MAX_ROUNDS = 5          # tool rounds per question
 MAX_TURNS = 20          # questions per conversation; then a new one starts
 HISTORY_TURNS = 4       # earlier questions and answers resent as plain text (keeps within free token limits)
-TOOL_CHARS = 6000       # cap on one tool result sent to the model
+TOOL_CHARS = 7500       # cap on one tool result sent to the model (about 1,900 tokens; free plans allow 8,000 a minute)
 TTL_S = 3600
 _CONV: dict[str, dict] = {}
 _RATE: dict[str, deque] = defaultdict(deque)
@@ -154,7 +154,7 @@ def t_daily_outlook(u: User, a: dict) -> dict:
             "issue_date": g["issue_date"], "radar_pass": g["last_pass"], "radar_pass_age_days": g["data_age_days"], "state": g["state"],
             "day": sel and {"ahead": sel["ahead"], "date": sel["date"]}, "matching_places": len(feats),
             "places": [{"id": p["id"], "chance_max": p["p_max"], "peak_date": p["peak_date"], "first_alert_date": p["first_alert_date"],
-                        "area_m2": p["area_m2"], "zone": p["zone"], "in_sector": p["in_sector"], **_where(p["lat"], p["lon"]),
+                        "area_m2": p["area_m2"], "zone": p["zone"], "in_sector": p["in_sector"], **_where(p["lat"], p["lon"], p["id"]),
                         "link": map_link("grid", day=day, focus=p["id"])} for p in feats[:lim]],
             "all_link": map_link("grid", day=day, insector=1 if a.get("in_sector_only") else None,
                                  highlight=",".join(p["id"] for p in feats[:lim]) or None),
@@ -180,7 +180,7 @@ def t_site_forecast(u: User, a: dict) -> dict:
     top = rows[:lim]
     return {"issue_date": r["issue_date"], "target_date": r["target_date"], "horizon_days": h, "state": r["state"], "age_days": r["age_days"],
             "counts_by_label": dict(counts), "matching": len(rows),
-            "locations": [{"id": x["site_id"], "probability": x["probability"], "label": x["label"], "in_sector": x["in_sector"], **_where(x["lat"], x["lon"]),
+            "locations": [{"id": x["site_id"], "probability": x["probability"], "label": x["label"], "in_sector": x["in_sector"], **_where(x["lat"], x["lon"], x["site_id"]),
                            "radar_outcome_if_known": x["observed"], "link": map_link("forecast", h=h, date=r["issue_date"], focus=x["site_id"]),
                            "dossier": dossier_link(x["site_id"])} for x in top],
             "all_link": map_link("forecast", h=h, date=r["issue_date"], highlight=",".join(x["site_id"] for x in top) or None)}
@@ -194,7 +194,7 @@ def t_location(u: User, a: dict) -> dict:
         if not p:
             return {"found": False, "message": f"{sid} is not in the current daily outlook (issued {g.get('issue_date')})."}
         return {"found": True, "kind": "daily outlook candidate (unverified)", **{k: p[k] for k in ("id", "p_max", "peak_date", "first_alert_date",
-                "area_m2", "zone", "in_sector", "daily", "dist_permanent_water_m", "status")}, **_where(p["lat"], p["lon"]),
+                "area_m2", "zone", "in_sector", "daily", "dist_permanent_water_m", "status")}, **_where(p["lat"], p["lon"], sid),
                 "daily_dates": [d["date"] for d in g["days"]], "link": map_link("grid", focus=sid)}
     try:
         d = SV.dossier(sid, u)
@@ -204,7 +204,7 @@ def t_location(u: User, a: dict) -> dict:
     radar = sat.get("radar") or []
     fc = d.get("forecasts") or {}
     last = lambda k: (fc.get(k) or fc.get(int(k)) or [None])[-1]  # noqa: E731
-    out = {"found": True, "id": d["id"], "kind": d["kind"], **_where(d["lat"], d["lon"]), "administrative": d["administrative"],
+    out = {"found": True, "id": d["id"], "kind": d["kind"], **_where(d["lat"], d["lon"], d["id"]), "administrative": d["administrative"],
            "status": d["status_label"], "evidence_tier": d["evidence_tier"],
            "radar": {"passes": sat.get("n_acquisitions"), "share_of_passes_wet": sat.get("wet_fraction"),
                      "last_passes": [{k: p.get(k) for k in ("date", "vv_db", "vh_db", "wet")} for p in radar[-5:]]},
@@ -296,11 +296,11 @@ def t_reliability(u: User, a: dict) -> dict:
             "links": {"model_assurance_page": "#/assurance", "research_alignment_page": "#/research", "daily_outlook_on_map": map_link("grid")}}
 
 
-def _where(lat, lon) -> dict:
+def _where(lat, lon, name: str | None = None) -> dict:
     """Cell, sector, coordinates and nearest named landmark (server/places.py)."""
     import places
-    d = places.describe(lat, lon)
-    return {k: d[k] for k in ("where", "coordinates", "near") if d.get(k)} or {"lat": lat, "lon": lon}
+    d = places.describe(lat, lon, name)
+    return {k: d[k] for k in ("where", "coordinates", "near", "map_link", "cell_link") if d.get(k)} or {"lat": lat, "lon": lon}
 
 
 def t_place(u: User, a: dict) -> dict:
@@ -330,7 +330,10 @@ def t_zone_risk(u: User, a: dict) -> dict:
     r = zones.ranking(u, h=a.get("horizon") or 7, limit=min(a.get("limit") or 3, 4), in_sector_only=bool(a.get("in_sector_only")), zone=a.get("zone"))
     keep = ("rank", "zone", "where", "expected_new_water_points", "points", "points_with_signal", "outlook_places", "outlook_max_chance", "field",
             "why_model", "facts", "action", "link")
-    loc = lambda x: {k: x[k] for k in ("id", "probability", "chance_max", "coordinates", "near", "peak_date") if x.get(k) is not None}  # noqa: E731
+    loc = lambda x: {k: x[k] for k in ("id", "probability", "chance_max", "coordinates", "near", "map_link") if x.get(k) is not None}  # noqa: E731
+    for z in r["zones"]:                               # within the free plan's token limit: three reasons, two facts
+        z["why_model"] = [w for w in z["why_model"] if not w.startswith("pulling")][:3]
+        z["facts"] = z["facts"][:2]
     r["zones"] = [{k: z[k] for k in keep if z.get(k) not in (None, 0, [])} | {"top_points": [loc(x) for x in z["top_points"][:2]]}
                   | ({"outlook_top_places": [loc(x) for x in z["outlook_top_places"][:2]]} if z.get("outlook_top_places") else {}) for z in r["zones"]]
     r.pop("points_note", None)
@@ -436,7 +439,10 @@ How to answer
   ranking covers (scope). Quote expected_new_water_points as "expected new-water points". "Why is this place high":
   explain_location for G0000-G0599, location for others.
 - Locations: give every place the way a field team finds it, as the tools give it: cell and sector ("where"), the coordinates
-  (latitude, longitude, copy them exactly) and the "near" landmark text when present. Never invent village or landmark names;
+  (latitude, longitude, copy them exactly) and the "near" landmark text when present. Make each place a link to the map:
+  the place id and coordinates link to its map_link, and a cell name links to its cell_link (or the zone's link), e.g.
+  [G0268 at -1.84703, 30.23487](#/map?layers=...&at=...) and [Gasagara cell](#/map?layers=...&cell=...). A link target always
+  starts with #/ and is copied exactly from the tool. Never invent village or landmark names;
   if a tool gives no name, give the coordinates. Questions about a named place (a cell, sector, Lake Muhazi...): use place.
 - "Is the forecast up to date / update the forecast": use forecast_status. You cannot start an update yourself; tell the user how (how_to_update).
 - General questions (malaria, Anopheles ecology, larval source management, how satellite water detection or the forecast method works,

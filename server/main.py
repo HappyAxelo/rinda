@@ -42,6 +42,7 @@ import assistant as AS
 import refresh as RF
 import zones as Z
 import notices as NT
+import places as PL
 import geo as G
 import ops
 import planner as P
@@ -1120,6 +1121,7 @@ api.include_router(AS.router)
 api.include_router(Z.router)
 api.include_router(RF.router)
 api.include_router(NT.router)
+api.include_router(PL.router)
 app.include_router(api, prefix="/api/v1")
 app.include_router(api, prefix="/api", include_in_schema=False)
 

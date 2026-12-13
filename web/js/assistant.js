@@ -14,7 +14,7 @@ function md(text) {
   let h = esc(text);
   const links = [];
   const keep = (label, url) => { links.push(`<a href="${url.replace(/"/g, '%22')}" class="ask-link">${label}</a>`); return `\u0000${links.length - 1}\u0000`; };
-  h = h.replace(/\[([^\]]{1,120})\]\((#\/[^)\s]{1,600})\)/g, (_, t, u) => keep(t, u));
+  h = h.replace(/\[([^\]]{1,120})\]\(\s*-?\s*(#\/[^)\s]{1,600})\)/g, (_, t, u) => keep(t, u));   // tolerates "(-#/..." from the model
   // a bare address the model wrote as text, with or without brackets, still opens the map
   h = h.replace(/\[?(#\/(?:map|dossier|research|assurance)\?[^\s<\]]{1,600}|#\/(?:research|assurance|overview))\]?/g, (_, u) => keep(u.startsWith('#/map') ? 'Open on the map' : 'Open', u));
   h = h.replace(/\u0000(\d+)\u0000/g, (_, i) => links[+i]);
