@@ -1,7 +1,20 @@
 import { api, card, kpi, fmt, icon, table, toast, esc, modal } from '../ui.js';
 
+// What limits accuracy now and what is needed (server/notices.py). Computed from the installation's state on every visit.
+function noticesHTML(nt) {
+  if (!nt?.notices?.length) return '';
+  const tone = { action: 'warn', warning: 'crit', info: '' };
+  const label = { action: 'Action needed', warning: 'Limitation', info: 'For information' };
+  const rows = nt.notices.map((n) => `<div class="notice ${tone[n.kind]}">
+      <div class="notice-k">${label[n.kind]}</div>
+      <div><b>${esc(n.title)}</b><p>${esc(n.text)}</p>${n.needed ? `<p><b>What is needed:</b> ${esc(n.needed)}</p>` : ''}${n.link ? `<a href="${n.link}">Open ${icon('arrow')}</a>` : ''}</div></div>`).join('');
+  return `<div style="margin-top:14px">${card(`System notices · ${nt.counts.action} action${nt.counts.action === 1 ? '' : 's'}, ${nt.counts.warning} limitation${nt.counts.warning === 1 ? '' : 's'}`, rows,
+    { flush: true, sub: 'What limits accuracy now, and what would improve it. Each notice clears when its cause is fixed.' })}</div>`;
+}
+
 export async function render(el, st) {
-  const [s, users, audit, fb] = await Promise.all([api.get('/api/admin/status'), api.get('/api/admin/users'), api.get('/api/admin/audit?limit=300'), api.get('/api/feedback')]);
+  const [s, users, audit, fb, nt] = await Promise.all([api.get('/api/admin/status'), api.get('/api/admin/users'), api.get('/api/admin/audit?limit=300'), api.get('/api/feedback'),
+    api.get('/api/admin/notices').catch(() => null)]);
   const roles = st.user.roles;
   el.innerHTML = `
   <div class="page-head">
@@ -14,6 +27,7 @@ export async function render(el, st) {
     ${kpi('Forecast freshness', s.forecast.status === 'stale' ? `<span style="color:var(--crit)">Stale</span>` : 'Current', `latest issue ${s.forecast.latest_issue} · ${s.forecast.age_days} days old`)}
     ${kpi('Database', `${fmt.n(s.database_bytes / 1024, 0)}`, `${s.backups.length} backups on this server`, { unit: 'KB' })}
   </div>
+  ${noticesHTML(nt)}
   ${s.demo ? '<div class="note warn" style="margin-top:14px"><b>Demonstration mode is on.</b> Demonstration sign-in is open to anyone; records they create are flagged. Turn RINDA_DEMO off for operational use.</div>' : ''}
   <div class="grid g-2" style="margin-top:14px">
     ${card(`Users · ${users.length}`, table([

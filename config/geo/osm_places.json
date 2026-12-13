@@ -1,0 +1,260 @@
+{
+ "source": "OpenStreetMap contributors, via the Overpass API",
+ "licence": "ODbL 1.0 (openstreetmap.org/copyright)",
+ "retrieved_utc": "2026-12-13T10:04:53Z",
+ "bbox": "-1.97,30.14,-1.81,30.30",
+ "places": [
+  {
+   "name": "Fumbwe Health Post",
+   "kind": "clinic",
+   "lat": -1.859955,
+   "lon": 30.285967,
+   "osm": "node/12950467211"
+  },
+  {
+   "name": "Gasogi Health Post",
+   "kind": "clinic",
+   "lat": -1.945563,
+   "lon": 30.190085,
+   "osm": "node/12950468077"
+  },
+  {
+   "name": "National Mental Hospital",
+   "kind": "clinic",
+   "lat": -1.947486,
+   "lon": 30.193177,
+   "osm": "node/12950467400"
+  },
+  {
+   "name": "Aegle Cancer Hospital",
+   "kind": "hospital",
+   "lat": -1.957917,
+   "lon": 30.165282,
+   "osm": "node/12950467633"
+  },
+  {
+   "name": "Alliance Arena Clinic",
+   "kind": "hospital",
+   "lat": -1.934893,
+   "lon": 30.239133,
+   "osm": "node/12950467295"
+  },
+  {
+   "name": "Bella Vitae Medical Clinic",
+   "kind": "hospital",
+   "lat": -1.965313,
+   "lon": 30.147335,
+   "osm": "node/12950468075"
+  },
+  {
+   "name": "Fumbwe Health Post",
+   "kind": "hospital",
+   "lat": -1.87217,
+   "lon": 30.294621,
+   "osm": "node/12950467792"
+  },
+  {
+   "name": "Gikomero Ii Health Centre",
+   "kind": "hospital",
+   "lat": -1.859874,
+   "lon": 30.153673,
+   "osm": "node/12950467834"
+  },
+  {
+   "name": "Health Net Care Post",
+   "kind": "hospital",
+   "lat": -1.962764,
+   "lon": 30.14004,
+   "osm": "node/12950467517"
+  },
+  {
+   "name": "Ibn-Sinai",
+   "kind": "hospital",
+   "lat": -1.967708,
+   "lon": 30.175761,
+   "osm": "node/12950467403"
+  },
+  {
+   "name": "Kigali Women And Fertility Center",
+   "kind": "hospital",
+   "lat": -1.946955,
+   "lon": 30.146063,
+   "osm": "node/12950468052"
+  },
+  {
+   "name": "Kinyana Health Post",
+   "kind": "hospital",
+   "lat": -1.925059,
+   "lon": 30.262781,
+   "osm": "node/12950467682"
+  },
+  {
+   "name": "Legacy Clinics",
+   "kind": "hospital",
+   "lat": -1.967764,
+   "lon": 30.162879,
+   "osm": "node/12950467976"
+  },
+  {
+   "name": "Legacy Hospital",
+   "kind": "hospital",
+   "lat": -1.967938,
+   "lon": 30.163272,
+   "osm": "node/11012436882"
+  },
+  {
+   "name": "Masoro Health Post",
+   "kind": "hospital",
+   "lat": -1.93604,
+   "lon": 30.145508,
+   "osm": "node/12950467230"
+  },
+  {
+   "name": "Musanze Hospital",
+   "kind": "hospital",
+   "lat": -1.967396,
+   "lon": 30.156555,
+   "osm": "node/12950468009"
+  },
+  {
+   "name": "Muyumbu Medical Center",
+   "kind": "hospital",
+   "lat": -1.958461,
+   "lon": 30.245857,
+   "osm": "node/12950467103"
+  },
+  {
+   "name": "Ndera Hospital.",
+   "kind": "hospital",
+   "lat": -1.95458,
+   "lon": 30.168776,
+   "osm": "node/12950467869"
+  },
+  {
+   "name": "Rubungo Health Centre",
+   "kind": "hospital",
+   "lat": -1.946089,
+   "lon": 30.17392,
+   "osm": "node/12950467508"
+  },
+  {
+   "name": "AEBR Bumbogo",
+   "kind": "place_of_worship",
+   "lat": -1.876761,
+   "lon": 30.157242,
+   "osm": "node/4035892347"
+  },
+  {
+   "name": "Evangelical Restauration Church ( Kwa Masasu)",
+   "kind": "place_of_worship",
+   "lat": -1.94863,
+   "lon": 30.141348,
+   "osm": "node/11012322820"
+  },
+  {
+   "name": "Musha",
+   "kind": "place_of_worship",
+   "lat": -1.856017,
+   "lon": 30.282946,
+   "osm": "node/1402650224"
+  },
+  {
+   "name": "Rwesero",
+   "kind": "place_of_worship",
+   "lat": -1.811795,
+   "lon": 30.184887,
+   "osm": "node/1402650270"
+  },
+  {
+   "name": "Ecole Primaire de Nyagasambu",
+   "kind": "school",
+   "lat": -1.896189,
+   "lon": 30.274336,
+   "osm": "node/2567978713"
+  },
+  {
+   "name": "KIM",
+   "kind": "school",
+   "lat": -1.956522,
+   "lon": 30.145106,
+   "osm": "node/317706497"
+  },
+  {
+   "name": "Kim University",
+   "kind": "school",
+   "lat": -1.955292,
+   "lon": 30.141354,
+   "osm": "node/6264064585"
+  },
+  {
+   "name": "Free Trade Zone",
+   "kind": "suburb",
+   "lat": -1.951516,
+   "lon": 30.157586,
+   "osm": "node/4029617831"
+  },
+  {
+   "name": "Kanombe",
+   "kind": "suburb",
+   "lat": -1.961727,
+   "lon": 30.146461,
+   "osm": "node/317754056"
+  },
+  {
+   "name": "Gahengeri",
+   "kind": "town",
+   "lat": -1.946301,
+   "lon": 30.268262,
+   "osm": "node/3588253720"
+  },
+  {
+   "name": "Gasabo",
+   "kind": "town",
+   "lat": -1.952308,
+   "lon": 30.170479,
+   "osm": "node/1394012521"
+  },
+  {
+   "name": "Karondo",
+   "kind": "town",
+   "lat": -1.922757,
+   "lon": 30.274145,
+   "osm": "node/3588259050"
+  },
+  {
+   "name": "Nyagasambu",
+   "kind": "town",
+   "lat": -1.892658,
+   "lon": 30.278949,
+   "osm": "node/3588259952"
+  },
+  {
+   "name": "Bumbogo",
+   "kind": "village",
+   "lat": -1.878432,
+   "lon": 30.157012,
+   "osm": "node/3861073551"
+  },
+  {
+   "name": "Lake Muhazi",
+   "kind": "water",
+   "lat": -1.853683,
+   "lon": 30.324954,
+   "osm": "way/25470189"
+  },
+  {
+   "name": "Pomd Ruhondo",
+   "kind": "water",
+   "lat": -1.9563,
+   "lon": 30.148018,
+   "osm": "way/1086218053"
+  },
+  {
+   "name": "Pond Imema",
+   "kind": "water",
+   "lat": -1.962954,
+   "lon": 30.160194,
+   "osm": "way/1086219192"
+  }
+ ]
+}

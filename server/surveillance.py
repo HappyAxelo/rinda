@@ -247,6 +247,9 @@ def _actions(idx: dict, u: User, keys: set | None) -> list[dict]:
         d = c.execute("SELECT COUNT(*) FROM dataset_versions WHERE status='validated'").fetchone()[0]
     add("missions", "Missions waiting for approval", m, "#/drone", "info", "approve:mission")
     add("datasets", "Datasets waiting for confirmation", d, "#/models?tab=datasets", "info", "manage:data")
+    if u.can("admin:system"):
+        import notices
+        add("notices", "System notices: what accuracy needs", notices.count_for(u), "#/admin", "warn", "admin:system")
     return out
 
 

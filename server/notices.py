@@ -1,0 +1,121 @@
+"""System notices for administrators: what limits accuracy now, and what is needed to improve it.
+
+Each notice is computed from the installation's own state every time (model audit, missing forecast inputs, model age,
+field records, place names, service settings), so a notice disappears when its cause is fixed. Shown on
+Administration > Users and system and counted in the administrator's "Action required" list. The scientific audit of the
+served model lives here rather than as a banner on every forecast page.
+
+Kinds: "action" (someone must do something for accuracy), "warning" (a limitation users should know), "info".
+"""
+from __future__ import annotations
+
+import json
+from datetime import date, timedelta
+
+from fastapi import APIRouter, Depends
+
+import places
+import surveillance as SV
+from db import tx
+from engine import ENGINE, ROOT
+from security import User, require
+
+router = APIRouter(tags=["admin"])
+INPUT_NAMES = {"chirps": "CHIRPS satellite rainfall", "era5land": "ERA5-Land soil moisture and rain", "site_memory": "site water history",
+               "sentinel2": "Sentinel-2 optical", "nwp_forecast": "numerical rain forecast", "sar_base": "Sentinel-1 radar"}
+
+
+def _n(kind, key, title, text, need, link=None) -> dict:
+    return {"kind": kind, "key": key, "title": title, "text": text, "needed": need, "link": link}
+
+
+def build() -> list[dict]:
+    out = []
+    today = date.today()
+    # 1. ground truth: the main limit on accuracy
+    with tx() as c:
+        real = c.execute("SELECT COUNT(*) FROM observations WHERE demo=0 AND status='verified'").fetchone()[0]
+        larvae = c.execute("SELECT COUNT(*) FROM observations WHERE demo=0 AND status='verified' AND larvae_present='yes'").fetchone()[0]
+    g = json.loads((SV.G20 / "meta.json").read_text(encoding="utf-8")) if (SV.G20 / "meta.json").exists() else {}
+    out.append(_n("action", "ground_truth", "Field checks are the main thing that would improve accuracy",
+                  f"RINDA holds {real} verified field observations ({larvae} with larvae) from real, non-demonstration visits. "
+                  "Away from Lake Muhazi, Sentinel-2 has not confirmed the radar water signal"
+                  + ("" if g.get("inland_forecast_demonstrated") else ", so inland forecasts are unverified leads")
+                  + ". More satellite data or more computing power cannot fix this: only records from the ground can.",
+                  "Send field teams to the outlook places and high-signal points, inland as well as at the lake shore. At each one, record "
+                  "water present or absent and dip for larvae, including where nothing is found. Each record makes the forecast checkable on "
+                  "the ground, and enough of them let the model be retrained on ground truth instead of on radar alone.", "#/field"))
+    # 2. the scientific audit of the served model (formerly a banner on every forecast page)
+    a = SV.AUDIT
+    if a and not a.get("label_reconstruction_complete"):
+        out.append(_n("warning", "model_audit", a.get("title", "Model audit"), a.get("summary", ""),
+                      a.get("required_before_upgrade", ""), "#/models"))
+    # 3. forecast inputs that are missing
+    cur = SV.current_issue() or {}
+    miss = (cur.get("horizons", {}).get("7", {}) or {}).get("missing_input_share_latest", {}) or {}
+    bad = {k: v for k, v in miss.items() if v and v >= 0.05}
+    if bad:
+        parts = [f"{INPUT_NAMES.get(k, k)} {round(100 * v)}% missing" for k, v in sorted(bad.items(), key=lambda kv: -kv[1])]
+        out.append(_n("action", "missing_inputs", "Some forecast inputs are missing in the latest issue",
+                      "In the latest 7-day issue: " + "; ".join(parts) + ". The model fills gaps, which lowers accuracy.",
+                      ("Reconnect CHIRPS rainfall (no CHIRPS data reaches the forecast job). " if bad.get("chirps", 0) >= 0.99 else "")
+                      + "Check the extraction logs of the daily job (habitat-forecast/outputs/g20/logs) for the inputs listed."))
+    # 4. model age against its refit schedule
+    for h in (7, 14):
+        m = ENGINE.models.get(h)
+        trained = (cur.get("horizons", {}).get(str(h), {}) or {}).get("model_trained_to")
+        every = getattr(m, "refit_every_days", None)
+        if trained and every:
+            due = date.fromisoformat(trained) + timedelta(days=int(every))
+            if today > due:
+                out.append(_n("action", f"refit_h{h}", f"The {h}-day model is overdue for its scheduled refit",
+                              f"It was trained on outcomes up to {trained} and is meant to be refitted every {every} days, so the refit was due "
+                              f"on {due.isoformat()} ({(today - due).days} days ago). Newer outcomes are not yet in the model.",
+                              "Run habitat-forecast/scripts/v3_retrain.py, then v3_export_rinda.py. It runs on this computer's processor; "
+                              "it does not need the HPC. Because of the audit above, refit on the corrected (E1) labels "
+                              "(scripts/e1_v3_rerun.py) and review the result before serving it."))
+    # 5. forecast freshness
+    for h in (7,):
+        d = SV.store().dates(h)[-1]
+        age = (today - date.fromisoformat(d)).days
+        if age > 7:
+            out.append(_n("action", "stale", "The site forecast is out of date",
+                          f"The latest site forecast was issued {d}, {age} days ago.",
+                          "Press Update forecast on the Overview, or check that the 06:00 task 'RINDA daily outlook' is running.", "#/overview"))
+    # 6. place names
+    av = places.available()
+    if not av["cells"]:
+        out.append(_n("action", "cells", "Answers cannot name cells on this installation",
+                      "No cell outlines are loaded, so zones are map squares and places are given by coordinates.",
+                      "Add official NISR cell boundaries to config/geo (cell_<name>.geojson), or the GADM file on this computer "
+                      f"(RINDA_GADM_FILE, looked for at {places.gadm_file()})."))
+    else:
+        out.append(_n("info", "villages", "Village names are not available yet",
+                      f"Answers name the cell and sector (GADM 4.1 outlines, {av['cells']} cells, not official NISR boundaries) and give "
+                      f"coordinates. OpenStreetMap has only {av['villages']} named landmarks here, so village (umudugudu) names are rarely given.",
+                      "Request NISR village and cell boundaries (shapefiles) for Gikomero and the neighbouring sectors, and put them in config/geo."))
+    # 7. computing power
+    out.append(_n("info", "hpc", "The HPC is not needed for the forecast",
+                  "The water forecast is gradient-boosted trees: refits and daily issues run on this computer's processor. "
+                  "The HPC's GPUs matter for the larva-recognition models (Paper 2), not for forecast accuracy.",
+                  "Nothing for the forecast. Once the HPC larva benchmark results are back, the chosen detector can be hosted here to "
+                  "replace the off-by-default third-party option for larva counts on field photographs."))
+    # 8. services
+    import assistant as AS
+    st = AS.settings()
+    if not st["enabled"]:
+        out.append(_n("info", "assistant", "Ask RINDA is switched off", st["reason"],
+                      "Set RINDA_ASSISTANT=on and save a free-plan key in ~/.rinda/llm_api_key (run.ps1 switches it on when the key exists)."))
+    return out
+
+
+def count_for(u: User) -> int:
+    if not u.can("admin:system"):
+        return 0
+    return sum(1 for n in build() if n["kind"] in ("action", "warning"))
+
+
+@router.get("/admin/notices")
+def notices(u: User = Depends(require("admin:system"))):
+    items = build()
+    return {"notices": items, "counts": {k: sum(1 for n in items if n["kind"] == k) for k in ("action", "warning", "info")}}

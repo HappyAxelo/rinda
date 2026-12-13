@@ -52,3 +52,23 @@ The button appears on the Overview and at the top of the Ask RINDA panel.
 - Reasons are similar across the top zones: the model is dominated by recent same-orbit water history. This is a property
   of the model, not of the explanation.
 - A new forecast needs a new Sentinel-1 pass (about every 6 days here). Updating on a day with no pass re-issues the same forecast.
+
+## Later on 13 Dec: real places, admin notices, sign-in fix
+
+- **Place names** (server/places.py): every location in answers, on the zone card and in actions now gives the cell,
+  sector and district, the coordinates, and the nearest named landmark within 3 km if there is one. Example: "G0268
+  (Gasagara cell, -1.84703, 30.23487)". Zones become named cells, such as "Gasagara (Gikomero)", across the 24 cells of
+  Gikomero and its neighbours. New Ask RINDA tool: `place`, for questions about a named cell, sector or landmark.
+  - Cell outlines are GADM 4.1, read from the user's data folder (`RINDA_GADM_FILE`). They are never committed:
+    GADM forbids redistribution and the repository is public. Without the file (hosted copy, CI), zones stay 2 km squares.
+  - Landmarks come from OpenStreetMap (config/geo/osm_places.json, ODbL, from scripts/fetch_osm_places.py). Only 36
+    named places exist here, so village names are rarely available. NISR village boundaries are needed for those.
+- **The scientific-audit banner was removed from operational pages** (forecast pages, Overview, dossiers). It is now an
+  administrator notice and is still shown on Data and models.
+- **System notices for administrators** (server/notices.py, `GET /api/v1/admin/notices`, card on Administration > Users
+  and system, counted in the admin's Action required list). Each notice is computed from the installation's state and
+  says what is needed: field ground truth (the main limit), the model audit, missing inputs (CHIRPS 100% missing), the
+  overdue refits of both models, place names, and that the HPC is not needed for the forecast.
+- **Update forecast button after sign-in**: the panel and button now re-check permissions on sign-in and sign-out.
+  Before, they kept the signed-out state until a reload.
+- Tests: 96 pass with the GADM file; 95 pass and 1 is skipped without it, as on CI.

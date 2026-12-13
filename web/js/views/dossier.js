@@ -1,7 +1,7 @@
 // Unified habitat dossier: one profile per monitoring location or field-registered
 // habitat. The same summary feeds the map side panel and the drawer; the full
 // page adds the complete history. Evidence kinds are never merged.
-import { api, card, chart, drawer, fmt, esc, icon, css, series, evi, opStatus, auditNote, empty, pill, NODATA, table, toast } from '../ui.js';
+import { api, card, chart, drawer, fmt, esc, icon, css, series, evi, opStatus, empty, pill, NODATA, table, toast } from '../ui.js';
 import { params } from '../app.js';
 
 const yes = (v) => ({ yes: 'Yes', no: 'No', unknown: 'Unknown', not_sampled: 'Not sampled', not_identified: 'Not identified' }[v] || v || '–');
@@ -222,7 +222,7 @@ export async function render(el, st) {
       ${!full ? card('Field records', fieldBlock(d)) : ''}
     </div>
   </div>
-  <div style="margin-top:18px">${d.kind !== 'habitat' ? auditNote(d.model_audit) : ''}</div>`;
+  `;
   bindActions(el, d, st);
   bindDetections(el, st);
 

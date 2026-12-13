@@ -1,7 +1,7 @@
-import { api, disposeAll, drawer, toast, icon, fmt, esc, newScope, modal, banner, auditNote } from './ui.js';
+import { api, disposeAll, drawer, toast, icon, fmt, esc, newScope, modal, banner } from './ui.js';
 import { flushQueue, queued } from './offline.js';
 import { t, getLang, setLang } from './i18n.js';
-import { mountGlobalAssistant } from './assistant.js';
+import { mountGlobalAssistant, onAuthChanged } from './assistant.js';
 
 export const state = {
   boot: null, h: 7, date: null, user: null, meta: null,
@@ -114,7 +114,7 @@ function renderBanners(name) {
     out.push(banner('warn', `${icon('info')}<div><b>Demonstration environment.</b> Anything you create here is stored and labelled as a demonstration record.</div>`));
   }
   if (FORECAST_ROUTES.has(name) && name !== 'field') {
-    out.push(auditNote(state.boot?.audit));
+    // the model audit is shown to administrators as a notice (Administration > Users and system), not on every forecast page
     if (m && name !== 'map') {
       const stale = m.warnings.find((w) => w.code === 'stale_forecast');
       if (stale) out.push(banner('critical', `${icon('clock')}<div><b>Forecast stale.</b> ${esc(stale.message)} Latest issue in the archive: ${fmt.date(m.latest_issue)}. No current satellite or weather inputs are connected, so no new forecast is being produced.</div>`));
@@ -193,6 +193,7 @@ export const openAuth = authDialog;
 
 async function afterAuth(msg) {
   await loadUser();
+  onAuthChanged();
   toast(msg);
   location.hash = '#/' + (ROLE_HOME[state.user.role] || 'overview');
   route();

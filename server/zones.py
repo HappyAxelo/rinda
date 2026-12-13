@@ -18,11 +18,13 @@ import math
 import os
 import threading
 from collections import defaultdict
+from functools import lru_cache
 
 import numpy as np
 from fastapi import APIRouter, Depends, Query
 
 import geo as G
+import places as P
 import rules as R
 import surveillance as SV
 from data import store
@@ -57,6 +59,7 @@ WHY = {
 def clear_cache() -> None:
     with _LOCK:
         _CACHE.clear()
+    _zone_cached.cache_clear()
 
 
 # ------------------------------------------------------------------ zone geometry
@@ -72,27 +75,51 @@ def _col(i: int) -> str:
     return chr(65 + i) if i < 26 else chr(64 + i // 26) + chr(65 + i % 26)
 
 
-def zone_of(lat: float | None, lon: float | None) -> str | None:
-    if lat is None or lon is None:
-        return None
-    cells = G.boundaries()["cells"]
-    if cells:
-        a = G.area_of(lat, lon)
-        return a["cell"]
+def _mode() -> str:
+    """cells (GADM cells via places.py), config (NISR cells in config/geo) or squares. RINDA_ZONES=squares forces squares."""
+    if os.environ.get("RINDA_ZONES", "").strip().lower() == "squares":
+        return "squares"
+    if P.cells():
+        return "cells"
+    return "config" if G.boundaries()["cells"] else "squares"
+
+
+def _square(lat: float, lon: float) -> str:
     g = _grid()
-    c = int((lon - g["lon0"]) // g["dlon"])
-    r = int((g["lat0"] - lat) // g["dlat"])
-    if c < 0 or r < 0:
-        c, r = max(c, 0), max(r, 0)
+    c = max(int((lon - g["lon0"]) // g["dlon"]), 0)
+    r = max(int((g["lat0"] - lat) // g["dlat"]), 0)
     return f"{_col(c)}{r + 1}"
 
 
+@lru_cache(maxsize=4096)
+def _zone_cached(lat: float, lon: float, mode: str) -> str:
+    if mode == "cells":
+        c = P.cell_at(lat, lon)
+        if c:
+            return f"{c['cell']} ({c['sector']})"
+    elif mode == "config":
+        cell = G.area_of(lat, lon)["cell"]
+        if cell:
+            return cell
+    return _square(lat, lon)
+
+
+def zone_of(lat: float | None, lon: float | None) -> str | None:
+    if lat is None or lon is None:
+        return None
+    return _zone_cached(round(float(lat), 6), round(float(lon), 6), _mode())
+
+
 def zone_kind() -> str:
-    return "cell" if G.boundaries()["cells"] else f"{ZONE_KM:g} km square"
+    return {"cells": "cell", "config": "cell"}.get(_mode(), f"{ZONE_KM:g} km square")
 
 
 def zone_centre(z: str) -> tuple[float, float] | None:
-    if G.boundaries()["cells"]:
+    if _mode() == "cells":
+        for c in P.cells():
+            if f"{c['cell']} ({c['sector']})" == z:
+                return c["centre"]
+    if not z[:1].isalpha() or not z[-1:].isdigit() or " " in z:
         return None
     g = _grid()
     letters = "".join(ch for ch in z if ch.isalpha())
@@ -180,7 +207,8 @@ def ranking(u: User, h: int = 7, limit: int = 8, in_sector_only: bool = False, z
         z = zone_of(float(r.latitude), float(r.longitude))
         cat = R.category(r.conformal_decision, r.probability)
         zones[z]["points"].append({"id": r.site_id, "p": float(r.probability), "category": cat, "in_sector": bool(a.get("in_sector")),
-                                   "water_freq": None if r.water_freq != r.water_freq else float(r.water_freq)})
+                                   "water_freq": None if r.water_freq != r.water_freq else float(r.water_freq),
+                                   "lat": float(r.latitude), "lon": float(r.longitude)})
     g = SV.map_grid20(u)
     places = defaultdict(list)
     if g.get("available"):
@@ -220,15 +248,18 @@ def ranking(u: User, h: int = 7, limit: int = 8, in_sector_only: bool = False, z
                          + (" (includes demonstration records)." if fz.get("demo_records") else "."))
         elif fz.get("water_verified"):
             facts.append(f"Field teams verified water at {fz['water_verified']} place(s) here, without confirmed larvae.")
-        targets = [x["id"] for x in (high or pts)[:3]]
-        action = (f"Send a team to {', '.join(targets)} before {meta['target_date']}: check for standing water and dip for larvae where water is found."
-                  if high else f"No alert here. Include {', '.join(targets[:2])} in routine rounds.")
+        tp = (high or pts)[:3] if high else pts[:2]
+        where = [f"{x['id']} ({_spot(x['lat'], x['lon'])})" for x in tp]
+        action = (f"Send a team to {'; '.join(where)} before {meta['target_date']}: check for standing water and dip for larvae where water is found."
+                  if high else f"No alert here. Include {'; '.join(where)} in routine rounds.")
         if pl and any(p["zone"] != "lake shore" for p in pl[:3]):
             action += " Inland outlook places are leads to check on foot (satellite water inland is unconfirmed)."
         rows.append({
-            "zone": z, "kind": zone_kind(), "centre": zone_centre(z),
+            "zone": z, "kind": zone_kind(), "centre": zone_centre(z), "where": _zone_where(z, pts),
             "expected_new_water_points": round(sum(x["p"] for x in pts), 2), "points": len(pts), "points_with_signal": len(high),
-            "points_unclassified": len(unclassified), "top_points": [{"id": x["id"], "probability": round(x["p"], 3), "category": x["category"]} for x in top],
+            "points_unclassified": len(unclassified), "top_points": [{"id": x["id"], "probability": round(x["p"], 3), "category": x["category"], **P.describe(x["lat"], x["lon"])} for x in top],
+            "outlook_top_places": [{"id": p["id"], "chance_max": round(p["p_max"], 3), "peak_date": p["peak_date"], "area_m2": p["area_m2"],
+                                    "zone": p["zone"], **P.describe(p["lat"], p["lon"])} for p in pl[:3]],
             "outlook_places": len(pl), "outlook_max_chance": round(pl[0]["p_max"], 3) if pl else None,
             "outlook_area_ha": round(sum(p["area_m2"] for p in pl) / 1e4, 2) if pl else 0,
             "field": dict(fz) if fz else None, "why_model": why, "drivers": drivers, "facts": facts, "action": action,
@@ -239,7 +270,9 @@ def ranking(u: User, h: int = 7, limit: int = 8, in_sector_only: bool = False, z
     for i, r in enumerate(rows):
         r["rank"] = i + 1
     if zone:
-        rows = [r for r in rows if r["zone"].lower() == zone.strip().lower()]
+        q = zone.strip().lower()
+        exact = [r for r in rows if r["zone"].lower() == q]
+        rows = exact or [r for r in rows if r["zone"].lower().startswith(q) or (r.get("where") or "").lower().startswith(q)]
     lim = max(1, min(int(limit or 8), 30))
     return {
         "horizon_days": h, "issue_date": d, "target_date": meta["target_date"], "age_days": meta["age_days"],
@@ -250,7 +283,8 @@ def ranking(u: User, h: int = 7, limit: int = 8, in_sector_only: bool = False, z
         "how_ranked": "Zones are ranked by expected new-water points: the sum of the site-forecast probabilities of the zone's monitoring points, "
                       "that is how many of them the model expects to turn wet by the target date. Reasons come from the model's own per-input "
                       "contributions at the zone's highest points; outlook places and field findings are listed as facts and do not change the rank.",
-        "zone_note": ("Zones are administrative cells." if G.boundaries()["cells"] else
+        "zone_note": ("Zones are administrative cells, named 'Cell (Sector)'. Outlines are GADM 4.1, not official NISR boundaries." if _mode() == "cells" else
+                      "Zones are administrative cells." if _mode() == "config" else
                       f"Cell boundaries are not loaded, so zones are {ZONE_KM:g} km squares of the monitoring area: letter = column from the west, "
                       "number = row from the north (A1 is the north-west corner)."),
         "points_note": "Only monitoring points that were dry on the issue date are forecast; points already holding water are not counted.",
@@ -258,6 +292,17 @@ def ranking(u: User, h: int = 7, limit: int = 8, in_sector_only: bool = False, z
         "caution": "A high-risk zone is a place to inspect first. New water is not breeding: larvae must be found by dipping, and treatment needs "
                    "a suitability assessment and a supervisor's authorisation.",
     }
+
+
+def _spot(lat: float, lon: float) -> str:
+    d = P.describe(lat, lon)
+    return ", ".join(x for x in (d.get("cell") and f"{d['cell']} cell", d["coordinates"], d.get("near")) if x)
+
+
+def _zone_where(z: str, pts: list[dict]) -> str | None:
+    if _mode() == "cells" and pts:
+        return P.describe(pts[0]["lat"], pts[0]["lon"]).get("where")
+    return None
 
 
 def SV_link(h: int, d: str, ids: list[str], focus: str | None) -> str:

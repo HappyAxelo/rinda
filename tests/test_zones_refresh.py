@@ -43,7 +43,9 @@ def test_zone_filters(roles):
     assert roles["viewer"].get("/api/v1/zones/risk?h=14&limit=2").json()["horizon_days"] == 14
 
 
-def test_zone_names_follow_the_map_grid():
+def test_zone_names_follow_the_map_grid(monkeypatch):
+    monkeypatch.setenv("RINDA_ZONES", "squares")
+    zones.clear_cache()
     g = zones._grid()
     assert zones.zone_of(g["lat0"] - 1e-6, g["lon0"] + 1e-6) == "A1"
     assert zones.zone_of(g["lat0"] - 1.5 * g["dlat"], g["lon0"] + 2.5 * g["dlon"]) == "C2"
@@ -61,7 +63,7 @@ def test_assistant_tools_read_zones_and_status(roles):
     out, err = AS._run_tool("forecast_status", {}, sup)
     s = json.loads(out)
     assert not err and s["site_forecast_latest_issue"] and "how_to_update" in s
-    sid = j["zones"][0]["top_points"][0]
+    sid = j["zones"][0]["top_points"][0]["id"]
     out, err = AS._run_tool("explain_location", {"id": sid}, sup)
     e = json.loads(out)
     assert not err and e["id"] == sid and e["why_model"] and e["zone"] == j["zones"][0]["zone"]
@@ -153,3 +155,31 @@ def test_reload_picks_up_a_new_forecast(app):
     assert out["site_forecast_latest_issue"]
     assert app.get("/api/v1/zones/risk?limit=1").status_code == 200
     assert app.get("/api/v1/map/forecast?h=7").json()["available"] is True
+
+
+def test_places_name_cells_and_coordinates(roles):
+    import places
+    d = places.describe(-1.84703, 30.23487)
+    assert d["coordinates"] == "-1.84703, 30.23487"
+    if not places.cells():
+        pytest.skip("GADM cell file not on this machine (never bundled: licence)")
+    assert d["where"] == "Gasagara cell, Gikomero sector, Gasabo district"
+    j = roles["viewer"].get("/api/v1/zones/risk?limit=3").json()
+    assert j["zone_kind"] == "cell" and "GADM" in j["zone_note"]
+    z = j["zones"][0]
+    assert z["where"].endswith("district") and z["top_points"][0]["coordinates"] and "cell," in z["action"]
+    from security import User
+    out, err = AS._run_tool("place", {"name": "kibara"}, User(1, "s@example.org", "S", "supervisor"))
+    p = json.loads(out)
+    assert not err and p["matches"][0]["where"].startswith("Kibara cell") and p["zone_risk"]["zone"] == "Kibara (Gikomero)"
+
+
+def test_admin_notices_list_what_accuracy_needs(roles):
+    assert roles["supervisor"].get("/api/v1/admin/notices").status_code == 403
+    j = roles["admin"].get("/api/v1/admin/notices").json()
+    keys = {n["key"] for n in j["notices"]}
+    assert {"ground_truth", "model_audit", "hpc"} <= keys
+    assert all(n["needed"] for n in j["notices"] if n["kind"] == "action")
+    acts = roles["admin"].get("/api/v1/overview").json()["actions"]
+    assert any(a["key"] == "notices" and a["route"] == "#/admin" for a in acts)
+    assert not any(a["key"] == "notices" for a in roles["supervisor"].get("/api/v1/overview").json()["actions"])

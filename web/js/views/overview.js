@@ -1,6 +1,6 @@
 // National situation overview. Every number is a count of records; a count with
 // no records behind it reads "No data available".
-import { api, card, icon, esc, fmt, stat, pill, auditNote, empty, makeMap, css, opStatus, chart } from '../ui.js';
+import { api, card, icon, esc, fmt, stat, pill, empty, makeMap, css, opStatus, chart } from '../ui.js';
 import { mountRefresh } from '../assistant.js';
 
 let map;
@@ -14,7 +14,7 @@ function zonesHTML(z) {
   if (!z?.zones?.length) return '';
   const rows = z.zones.map((r) => `<div class="zone-row">
     <span class="zr">${r.rank}</span>
-    <div><span class="zn">Zone ${esc(r.zone)}</span> <span class="hint">${r.points_with_signal ? `${r.points_with_signal} point${r.points_with_signal > 1 ? 's' : ''} with a signal` : 'no point at the alert line'}${r.outlook_places ? ` · ${r.outlook_places} outlook place${r.outlook_places > 1 ? 's' : ''}` : ''}</span>
+    <div><span class="zn">${r.where ? esc(r.where) : `Zone ${esc(r.zone)}`}</span> <span class="hint">${r.points_with_signal ? `${r.points_with_signal} point${r.points_with_signal > 1 ? 's' : ''} with a signal` : 'no point at the alert line'}${r.outlook_places ? ` · ${r.outlook_places} outlook place${r.outlook_places > 1 ? 's' : ''}` : ''}</span>
       <ul>${r.why_model.slice(0, 3).map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>
     <div class="zs"><b style="font-size:15px;color:var(--ink)">${r.expected_new_water_points}</b><br>expected of ${r.points}<br><a href="${r.link}">Map ${icon('arrow')}</a></div>
     <div class="za">${esc(r.action)}</div></div>`).join('');
@@ -87,7 +87,7 @@ export async function render(el, st) {
     </div>
     <div class="grid g-2" style="margin-top:18px">
       ${card('Evidence status of inspected locations', Object.keys(o.status_counts).length ? `<div class="list">${Object.entries(o.status_counts).map(([k, n]) => `<div><span>${opStatus(k, o.status_labels[k])}</span><b>${n}</b></div>`).join('')}</div>` : empty('No field activity recorded', 'Statuses appear once inspections are assigned and observations recorded.'), { flush: true })}
-      ${card('Forecast status', `${auditNote(o.audit)}<p style="margin:12px 0 0;color:var(--ink-2)">Forecasts are shown as research-only leads on the surveillance map. They are not counted above and never authorise treatment.</p>`)}
+      ${card('Forecast status', `<p style="margin:0;color:var(--ink-2)">Forecasts are shown as research-only leads on the surveillance map. They are not counted above and never authorise treatment.</p>`)}
     </div>`;
     drawMap(st, o, cells);
     drawOutlook(ol);

@@ -138,7 +138,15 @@ async function runRefresh() {
 export function mountRefresh(el, compact = false) {
   el.dataset.refresh = compact ? 'compact' : 'full';
   paintRefresh();
-  if (!RF.s || RF.s.status === 'running') pollRefresh();
+  pollRefresh();         // always re-read: who may press the button changes with sign-in
+}
+
+// After sign-in or sign-out: what the panel and the button may do depends on the account.
+export function onAuthChanged() {
+  RF.s = null; RF.wasRunning = false;
+  paintRefresh();
+  loadSettings();
+  pollRefresh();
 }
 
 // ------------------------------------------------------------------ panes
