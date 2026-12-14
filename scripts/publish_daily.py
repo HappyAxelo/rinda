@@ -4,7 +4,8 @@ Called at the end of habitat-forecast/scripts/run_g20_daily.ps1 when the job suc
 outputs under study/ and pushes main. It never commits anything else, and it refuses to push when doing so would also
 publish other unpushed work or when GitHub has commits this copy does not.
 
-- The daily outlook files (study/g20, about 0.4 MB) and the site-forecast tables are committed whenever they change.
+- The daily outlook files (study/g20, about 0.4 MB), the site-forecast tables and, after a refit, the models and model
+  card are committed whenever they change.
 - The large model-input files (study/v3/*.parquet, about 40 MB together) are committed only when the site forecast
   reaches a new satellite pass (about every 6 days), to keep the repository from growing by 40 MB a day.
 
@@ -22,7 +23,8 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1]
 REMOTE = os.environ.get("RINDA_PUSH_REMOTE", "ssh://git@ssh.github.com:443/HappyAxelo/rinda.git")
 BRANCH = "main"
-SMALL = ["study/g20", "study/v3/current_issue.json", "study/v3/product_h7.csv", "study/v3/product_h14.csv"]
+SMALL = ["study/g20", "study/v3/current_issue.json", "study/v3/product_h7.csv", "study/v3/product_h14.csv",
+         "study/v3/model_card.json", "study/v3/operational_h7.joblib", "study/v3/operational_h14.joblib"]  # models: on refit only
 BIG = ["study/v3/s1_50m.parquet", "study/v3/window_h7.parquet", "study/v3/window_h14.parquet"]
 PREFIX = "Daily refresh:"
 GIT = shutil.which("git") or r"C:\Program Files\Git\cmd\git.exe"

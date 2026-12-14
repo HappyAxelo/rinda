@@ -38,6 +38,12 @@ def _chirps_advice(cur: dict, bad: dict) -> str:
         age = (date.today() - date.fromisoformat(last)).days
     except (TypeError, ValueError):
         age = None
+    m = ENGINE.models.get(7)
+    lag = getattr(getattr(m, "om", None), "chirps_lag_days", None)
+    if age is not None and age <= 14 and lag:
+        return (f"CHIRPS rainfall is current to {last}. The 7-day model uses CHIRPS as known {lag} days before each pass, "
+                "which matches its publication delay; inputs still missing mean days the download skipped, which the "
+                "daily job retries. ")
     if age is not None and age <= 14:
         return (f"CHIRPS rainfall is current to {last}: it is published about a week late, so the newest pass lacks it "
                 "and the gap fills on later runs; the daily job fetches it. The model was trained with same-day CHIRPS, which live "
