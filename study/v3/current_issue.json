@@ -1,5 +1,5 @@
 {
-  "issued_utc": "2026-12-14T05:46:42Z",
+  "issued_utc": "2026-12-14T05:51:10Z",
   "horizons": {
     "7": {
       "model_trained_to": "2026-09-30",
@@ -24,7 +24,7 @@
         "static_water_landcover": 0.0,
         "sentinel2": 0.0,
         "era5land": 0.087,
-        "chirps": 0.167,
+        "chirps": 0.0,
         "nwp_forecast": 0.0,
         "sar_base": 0.023
       }
@@ -64,7 +64,7 @@
   },
   "weather_outlook": {
     "source": "ECMWF IFS 0.25 degree via Open-Meteo",
-    "retrieved_utc": "2026-12-14T05:47:04Z",
+    "retrieved_utc": "2026-12-14T05:51:27Z",
     "point": [
       -1.8731,
       30.2232
