@@ -95,3 +95,26 @@ The button appears on the Overview and at the top of the Ask RINDA panel.
   pass, roughly every 6 days. It will not push if other unpushed commits would go too, or if GitHub has commits this copy
   does not; the log says why. Turn it off with `RINDA_DAILY_PUSH=off`. Pushes use the SSH key in ~/.ssh with no prompt.
 - tests/test_publish_daily.py runs it against a throwaway local repository.
+
+## 14 Dec: 7-day model refit with CHIRPS lagged 8 days
+
+- Why: CHIRPS v3 appears about a week after each day, but the 7-day model was trained on same-day CHIRPS, so live it
+  always scored the newest pass with its 12 CHIRPS inputs missing. The 14-day model has no CHIRPS inputs.
+- Experiment (habitat-forecast/scripts/v3_chirps_lag.py; results in habitat-forecast/outputs/v3/chirps_lag/report.json):
+  the published rolling out-of-sample evaluation of the same candidate (R2_refit14_v2) was re-run with the CHIRPS inputs
+  lagged 8 days, and without them. Scored on identical rows, Sep 2025 to Sep 2026:
+
+  | 7-day model | PR-AUC | vs served (95% CI) | Precision / recall at the high-precision line |
+  |---|---|---|---|
+  | Served, same-day CHIRPS | 0.786 | | 0.747 / 0.634 |
+  | CHIRPS lagged 8 days (now served) | 0.784 | -0.002 (-0.006 to +0.002) | 0.745 / 0.660 |
+  | No CHIRPS | 0.789 | +0.003 (+0.001 to +0.005) | 0.745 / 0.659 |
+  | B1, 30-day water frequency | 0.570 | | |
+
+- Decision rule, written before the results: switch if within 0.01 of the served model, and prefer the lagged model
+  when the two variants differ by under 0.005. They differ by 0.0049, so the lagged model was installed. Without
+  CHIRPS is marginally better and a defensible alternative.
+- Same training data as before (labels to 30 Sep 2026). Training on later passes still waits on the Sentinel-1C/1D
+  label correction (E1). The old model is archived in habitat-forecast/outputs/v3/archive_2026-12-13_sameday_chirps.
+- The daily issue and export apply the lag from the model itself (`chirps_lag_days`). The daily CHIRPS step now looks
+  back 60 days, so days a run failed to download are retried, and the log reports days it could not get.
