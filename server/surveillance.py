@@ -686,6 +686,17 @@ def _timeline(sid: str, base: dict | None, rec: dict | None, samples: list[dict]
 
 
 # -------------------------------------------------------------- model workspace
+def _e1_served() -> bool:
+    return bool(V3_CARD) and V3_CARD.get("horizons", {}).get("7", {}).get("labels") == "E1 corrected"
+
+
+def _v3_note() -> str:
+    if _e1_served():
+        return ("Currently displayed. Trained on Sentinel-1C/1D-corrected labels to December 2026 (served from 14 Dec 2026). "
+                "Lake-shore skill only; none inland. Research only until field validation.")
+    return "Currently displayed. Trained on uncorrected labels; research only under the 5 November 2026 audit."
+
+
 def seed_registry() -> None:
     entries = []
     if V3_CARD:
@@ -693,21 +704,26 @@ def seed_registry() -> None:
             ev = V3_CARD["evaluation"][str(h)]["full"]
             entries.append((f"v3-h{h}", "A", h, "v3", "research_only", json.dumps({"model": {"pr_auc": ev["pr_auc"], "precision": ev["precision_threshold"]["precision"], "recall": ev["precision_threshold"]["recall"]},
                             "baselines": {"B1_recent_water_frequency_30d": {"pr_auc": ev["B1_pr_auc"]}}, "window": [ev["date_from"], ev["date_to"]]}), 1,
-                            "Currently displayed. Trained on uncorrected labels; research only under the 5 November 2026 audit."))
+                            _v3_note()))
     e1 = json.loads((V3 / "e1_evaluation.json").read_text()) if (V3 / "e1_evaluation.json").exists() else None
     if e1:
         for h in (7, 14):
             ev = e1["evaluation"][str(h)]["full"]
             entries.append((f"v3-e1-h{h}", "A", h, "v3-e1", "candidate", json.dumps({"model": {"pr_auc": ev["pr_auc"], "precision": ev["precision_threshold"]["precision"], "recall": ev["precision_threshold"]["recall"]},
                             "baselines": {"B1_recent_water_frequency_30d": {"pr_auc": ev["B1_pr_auc"]}}, "window": [ev["date_from"], ev["date_to"]]}), 1,
-                            "Sentinel-1C/1D corrected labels (13 Nov 2026). Evaluated, not served. Lake-shore skill only; none inland."))
+                            "Sentinel-1C/1D corrected labels (13 Nov 2026), evaluated to Sep 2026. "
+                            + ("Superseded: the displayed v3 is now trained on these labels to Dec 2026." if _e1_served() else "Evaluated, not served.")
+                            + " Lake-shore skill only; none inland."))
     entries += [("v1-h7", "A", 7, "v1", "archived", json.dumps({"model": {"pr_auc": 0.5807}}), 0, "Archived Paper 1 run. Beaten by persistence (0.628)."),
                 ("v1-h14", "A", 14, "v1", "archived", json.dumps({"model": {"pr_auc": 0.310}}), 0, "Archived Paper 1 run. Beaten by persistence (0.629).")]
     with tx() as c:
         for e in entries:
             c.execute("INSERT OR IGNORE INTO model_registry (id, target, horizon, version, status, metrics, audit_warning, notes, created_utc) VALUES (?,?,?,?,?,?,?,?,?)", (*e, now()))
-        c.execute("UPDATE model_registry SET notes=? WHERE version='v3' AND notes=?", ("Currently displayed. Trained on uncorrected labels; research only under the 5 November 2026 audit.",
-                                                                                 "Currently displayed. Research only under the 5 November 2026 audit."))
+        c.execute("UPDATE model_registry SET notes=? WHERE version='v3'", (_v3_note(),))
+        if _e1_served():
+            c.execute("UPDATE model_registry SET notes=? WHERE version='v3-e1'",
+                      ("Sentinel-1C/1D corrected labels (13 Nov 2026), evaluated to Sep 2026. Superseded: the displayed v3 is now "
+                       "trained on these labels to Dec 2026. Lake-shore skill only; none inland.",))
 
 
 # A model is "validated" only after field validation, which no model has had.
@@ -813,8 +829,8 @@ def decide(mid: str, b: Decision, u: User = Depends(require("decide:model"))):
         raise HTTPException(404, "Unknown model.")
     if m["status"] == "synthetic_fixture" and b.status == "approved_candidate":
         raise HTTPException(409, "A model trained on synthetic data can never be approved.")
-    if b.status == "approved_candidate" and m["target"] == "A" and not AUDIT["label_reconstruction_complete"]:
-        raise HTTPException(409, "Blocked by the 5 November 2026 audit: " + AUDIT["required_before_upgrade"])
+    if b.status == "approved_candidate" and m["target"] == "A" and AUDIT.get("upgrades_blocked", not AUDIT["label_reconstruction_complete"]):
+        raise HTTPException(409, "Blocked by the model audit: " + AUDIT["required_before_upgrade"])
     with tx() as c:
         c.execute("UPDATE model_registry SET status=?, notes=?, decided_by=?, decided_utc=? WHERE id=?", (b.status, b.note, u.email, now(), mid))
     ops.audit(u.email, "model.decision", f"{mid} -> {b.status}: {b.note}")

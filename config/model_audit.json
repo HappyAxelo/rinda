@@ -1,23 +1,27 @@
 {
-  "_doc": "Scientific audit of the served model. label_reconstruction_complete stays false while the served model is trained on the uncorrected labels.",
+  "_doc": "Scientific audit of the served model. label_reconstruction_complete is true from 14 Dec 2026, when RINDA began serving models trained on the Sentinel-1C/1D-corrected (E1) labels. The lake-shore limitation still applies and is still shown. upgrades_blocked keeps model promotion closed until the requirement below is met.",
   "audit_date": "2026-11-05",
   "source": "habitat-forecast/outputs/v3_audit/README.md",
   "applies_to": [
     "v3"
   ],
-  "label_reconstruction_complete": false,
-  "title": "Scientific warning: 5 November 2026 audit of the v3 model, with the 13 November correction",
-  "summary": "The displayed v3 model was trained on labels that do not mainly measure new water in the marshland. With Sentinel-1C and 1D corrected (13 November 2026), the forecast still beats the recent-water rule, by less than published, and only at the lake shore. Inland there is no demonstrated skill. Do not use v3 to recommend interventions in the marshland.",
+  "label_reconstruction_complete": true,
+  "title": "Lake-shore forecast only: no demonstrated skill in the marshland",
+  "summary": "Since 14 December 2026 RINDA serves models trained on Sentinel-1C/1D-corrected labels to December 2026. They beat the recent-water rule at the lake shore (7-day PR-AUC 0.598 against 0.534; 0.627 against 0.549 on October to December 2026, which no model had seen). Over 500 m from the lake there is no demonstrated skill. Do not use RINDA to recommend interventions in the marshland.",
   "findings": [
-    "83% (7-day) and 87% (14-day) of formation events lie within 100 m of the lake.",
-    "Sentinel-1C verifies 80% (7-day) and 73% (14-day) of evaluation events and is not harmonised. On track 123 over 500 m from the lake, Sentinel-1A verified 0 events in 23,195 rows and Sentinel-1C verified 385 in 20,783.",
+    "With Sentinel-1C and 1D corrected, 98% of new-water events lie within 100 m of the lake (published labels: 83% at 7 days, 87% at 14 days).",
+    "Sentinel-1C and 1D backscatter is now put on the Sentinel-1A reference with frozen per-site offsets (E1, 13 Nov 2026) before the orbit harmonisation. On track 123 over 500 m from the lake, Sentinel-1C now verifies 4 events in 21,649 rows (before: 402), against 0 in 23,379 for Sentinel-1A.",
     "297 of the 598 evaluated sites are outside Gikomero Sector.",
-    "Correction of 13 November 2026 (E1): with Sentinel-1C and 1D brought onto Sentinel-1A, 98% of events lie within 100 m of the lake. Rerun of the v3 protocol: PR-AUC 0.599 against 0.534 for the recent-water rule at 7 days and 0.569 against 0.484 at 14 days (published: 0.786 and 0.663). Inside the sector and over 500 m from the lake there were 17 events at 4 locations in a year, and the forecast scored below the rule."
+    "Served from 14 Dec 2026 (E1 live, habitat-forecast/outputs/v3_e1/LIVE_PROTOCOL.md): 7-day PR-AUC 0.598 against 0.534 for the recent-water rule and 0.500 for v2; 14-day 0.570 against 0.486. On Oct-Dec 2026: 0.627 against 0.549 (7 days) and 0.618 against 0.539 (14 days). The previously served models score 0.28 and 0.37 on the corrected Oct-Dec labels. Over 500 m from the lake: 0.06 against 0.16 (7 days, 51 events)."
   ],
-  "required_before_upgrade": "Serve a model trained on the corrected labels, describe it as a lake-shore forecast, and archive its forecasts before their outcomes (H1). A marshland forecast needs a label that detects small or vegetated water, checked against sensors or field visits.",
+  "required_before_upgrade": "Archive forecasts before their outcomes (H1). A marshland forecast needs a label that detects small or vegetated water, checked against sensors or field visits.",
   "e1": {
     "date": "2026-11-13",
     "source": "habitat-forecast/outputs/v3_e1/README.md",
-    "served": false
-  }
+    "served": true,
+    "served_from": "2026-12-14",
+    "live_protocol": "habitat-forecast/outputs/v3_e1/LIVE_PROTOCOL.md"
+  },
+  "previous_title": "Scientific warning: 5 November 2026 audit of the v3 model, with the 13 November correction",
+  "upgrades_blocked": true
 }

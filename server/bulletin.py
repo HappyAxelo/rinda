@@ -19,9 +19,11 @@ def reliability_text(h: int, sc: dict) -> str:
     if V3_CARD:
         ev = V3_CARD["evaluation"][str(h)]["full"]
         op = ev["precision_threshold"]
-        return (f"Each issue from {ev['date_from']} to {ev['date_to']} was produced by a model refitted every "
-                f"{V3_CARD['horizons'][str(h)]['refit_every_days']} days on "
-                f"outcomes known at the time, with its alert line set from earlier forecasts only. Over those "
+        every = V3_CARD['horizons'][str(h)]['refit_every_days']
+        how = (f"a model refitted every {every} days on outcomes known at the time" if every else
+               "a model fitted once on outcomes known before January 2025, scored on Sentinel-1C/1D-corrected labels")
+        return (f"Each issue from {ev['date_from']} to {ev['date_to']} was produced by {how}, "
+                f"with its alert line set from earlier forecasts only. Over those "
                 f"{ev['rows']:,} forecasts the {h}-day model reached PR-AUC {ev['pr_auc']:.3f} against a base rate of "
                 f"{ev['base_rate']:.3f} (persistence rule {ev['B1_pr_auc']:.3f}); its alerts were correct "
                 f"{op['precision']:.0%} of the time and caught {op['recall']:.0%} of new water.")

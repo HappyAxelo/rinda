@@ -29,6 +29,9 @@ def _n(kind, key, title, text, need, link=None) -> dict:
     return {"kind": kind, "key": key, "title": title, "text": text, "needed": need, "link": link}
 
 
+STATIC_REFIT_DAYS = 56             # a static model is retrained on new outcomes about every 8 weeks
+
+
 def _chirps_advice(cur: dict, bad: dict) -> str:
     """CHIRPS publishes about a week late, so the newest pass often lacks it: that is a delay, not a fault."""
     if "chirps" not in bad:
@@ -71,7 +74,7 @@ def build() -> list[dict]:
                   "the ground, and enough of them let the model be retrained on ground truth instead of on radar alone.", "#/field"))
     # 2. the scientific audit of the served model (formerly a banner on every forecast page)
     a = SV.AUDIT
-    if a and not a.get("label_reconstruction_complete"):
+    if a:                                   # the lake-shore limitation stays visible after the label correction
         out.append(_n("warning", "model_audit", a.get("title", "Model audit"), a.get("summary", ""),
                       a.get("required_before_upgrade", ""), "#/models"))
     # 3. forecast inputs that are missing
@@ -88,15 +91,18 @@ def build() -> list[dict]:
         m = ENGINE.models.get(h)
         trained = (cur.get("horizons", {}).get(str(h), {}) or {}).get("model_trained_to")
         every = getattr(m, "refit_every_days", None)
+        if trained and not every:           # static model (E1 selection): retrain once enough new outcomes exist
+            every = STATIC_REFIT_DAYS
         if trained and every:
             due = date.fromisoformat(trained) + timedelta(days=int(every))
             if today > due:
                 out.append(_n("action", f"refit_h{h}", f"The {h}-day model is overdue for its scheduled refit",
                               f"It was trained on outcomes up to {trained} and is meant to be refitted every {every} days, so the refit was due "
                               f"on {due.isoformat()} ({(today - due).days} days ago). Newer outcomes are not yet in the model.",
-                              "Run habitat-forecast/scripts/v3_retrain.py, then v3_export_rinda.py. It runs on this computer's processor; "
-                              "it does not need the HPC. Because of the audit above, refit on the corrected (E1) labels "
-                              "(scripts/e1_v3_rerun.py) and review the result before serving it."))
+                              "In habitat-forecast: rebuild the corrected tables to today (scripts/v2_study.py tables --s1file "
+                              "s1_e1_full.csv --suffix _e1live --end <today>), then scripts/e1_live.py evaluate, report and final, "
+                              "then scripts/v3_export_rinda.py. About 15 minutes on this computer's processor; the HPC is not needed. "
+                              "final replaces the models only if the comparison passes."))
     # 5. forecast freshness
     for h in (7,):
         d = SV.store().dates(h)[-1]

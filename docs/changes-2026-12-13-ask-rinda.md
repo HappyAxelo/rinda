@@ -118,3 +118,30 @@ The button appears on the Overview and at the top of the Ask RINDA panel.
   label correction (E1). The old model is archived in habitat-forecast/outputs/v3/archive_2026-12-13_sameday_chirps.
 - The daily issue and export apply the lag from the model itself (`chirps_lag_days`). The daily CHIRPS step now looks
   back 60 days, so days a run failed to download are retried, and the log reports days it could not get.
+
+## 14 Dec: models retrained on Sentinel-1C/1D-corrected (E1) labels to December, and served
+
+- The E1 correction (13 Nov) had only been evaluated offline to 30 Sep 2026. Now the frozen offsets are applied to the
+  whole radar record every day (`e1_correct_s1c.py apply`, called by `v3_issue_current.py` when the served model says
+  `labels = "e1"`), labels and inputs are rebuilt to the newest pass, and both models are retrained on every corrected
+  label: the 7-day model to 5 Dec, the 14-day model to 29 Nov 2026. Protocol written first:
+  habitat-forecast/outputs/v3_e1/LIVE_PROTOCOL.md; script scripts/e1_live.py; results outputs/v3_e1/live/report.json.
+- Checks: labels to 30 Sep identical to the 13 Nov tables (0 differences); platforms inferred after the catalogue ends
+  match the Planetary Computer catalogue for all 14 passes from 5 Nov to 11 Dec; Sentinel-1A rows unchanged.
+- Oct-Dec 2026 adds 206 new 7-day events at 46 sites, 202 of them at the lake shore.
+
+  | Corrected labels | 7-day PR-AUC | Recent-water rule | 14-day PR-AUC | Recent-water rule |
+  |---|---|---|---|---|
+  | Sep 2025 - Sep 2026 | 0.598 | 0.534 | 0.570 | 0.486 |
+  | Oct - Dec 2026 (never used before) | 0.627 | 0.549 | 0.618 | 0.539 |
+  | Over 500 m from the lake | 0.062 | 0.157 | 0.054 | 0.032 |
+
+  On identical rows the previously served models score 0.387 (7 days) and 0.459 (14 days) on the corrected labels
+  (corrected minus served: +0.187, 95% CI +0.079 to +0.268; +0.078, +0.019 to +0.142). Both pass the switch rule.
+- RINDA: the audit notice is now "Lake-shore forecast only: no demonstrated skill in the marshland" and still travels
+  with every forecast; model promotion stays blocked (`upgrades_blocked`). Headline figures fall from the published
+  0.786 / 0.663, which were inflated by the Sentinel-1C artefact. The models are static (E1 selection), so the refit
+  notice now asks for a retrain on new outcomes every 8 weeks. Previous models archived in
+  habitat-forecast/outputs/v3/archive_2026-12-14_published_labels.
+- Not changed: the 20 m daily outlook (study/g20) uses its own model trained on 2024 data, and its live passes are
+  uncorrected Sentinel-1C/1D.

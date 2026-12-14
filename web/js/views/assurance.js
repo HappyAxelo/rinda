@@ -108,7 +108,7 @@ function v3Section(v, h) {
   const cands = Object.entries(s.candidates).map(([k, c]) => ({ k, ...c }));
   return `
   <div class="page-head">
-    <div><h1>Model assurance · served model v3 · ${h}-day</h1><p>Rolling out-of-sample forecasts ${fmt.date(f.date_from)} to ${fmt.date(f.date_to)}: the model was refitted every ${hz.refit_every_days} days on outcomes observable at the time, and its calibration and alert line came from earlier forecasts only. The Feb–Sep 2026 window was blind for v2 but not for v3.</p></div>
+    <div><h1>Model assurance · served model v3 · ${h}-day</h1><p>Rolling out-of-sample forecasts ${fmt.date(f.date_from)} to ${fmt.date(f.date_to)}: ${hz.refit_every_days ? `the model was refitted every ${hz.refit_every_days} days on outcomes observable at the time` : 'the model was fitted once on outcomes observable before January 2025 and scored on Sentinel-1C/1D-corrected labels'}, and its calibration and alert line came from earlier forecasts only. The Feb–Sep 2026 window was blind for v2 but not for v3.</p></div>
     <div class="actions"><a class="btn" href="/api/v1/assurance" target="_blank">${icon('file')}Raw assurance record</a></div>
   </div>
   <div class="grid g-4">

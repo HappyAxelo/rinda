@@ -1,17 +1,17 @@
 {
-  "issued_utc": "2026-12-14T05:51:10Z",
+  "issued_utc": "2026-12-14T06:37:59Z",
   "horizons": {
     "7": {
-      "model_trained_to": "2026-09-30",
-      "last_evaluated_issue": "2026-09-30",
-      "first_open_issue": "2026-10-05",
+      "model_trained_to": "2026-12-05",
+      "last_evaluated_issue": "2026-12-05",
+      "first_open_issue": "2026-12-10",
       "latest_issue": "2026-12-11",
-      "issues_added": 24,
-      "rows_added": 12688,
-      "rows_with_outcome": 11649,
-      "events_with_outcome": 455,
+      "issues_added": 2,
+      "rows_added": 1089,
+      "rows_with_outcome": 0,
+      "events_with_outcome": 0,
       "inputs_reproduced_on_overlap": 1.0,
-      "overlap_rows": 145784,
+      "overlap_rows": 159472,
       "missing_input_share_latest": {
         "geometry": 0.0,
         "orbit_memory": 0.0,
@@ -30,16 +30,16 @@
       }
     },
     "14": {
-      "model_trained_to": "2026-09-24",
-      "last_evaluated_issue": "2026-09-24",
-      "first_open_issue": "2026-09-29",
+      "model_trained_to": "2026-11-29",
+      "last_evaluated_issue": "2026-11-29",
+      "first_open_issue": "2026-12-04",
       "latest_issue": "2026-12-11",
-      "issues_added": 26,
-      "rows_added": 13724,
-      "rows_with_outcome": 11608,
-      "events_with_outcome": 327,
+      "issues_added": 4,
+      "rows_added": 2177,
+      "rows_with_outcome": 0,
+      "events_with_outcome": 0,
       "inputs_reproduced_on_overlap": 1.0,
-      "overlap_rows": 140490,
+      "overlap_rows": 154016,
       "missing_input_share_latest": {
         "geometry": 0.0,
         "orbit_memory": 0.0,
@@ -64,7 +64,7 @@
   },
   "weather_outlook": {
     "source": "ECMWF IFS 0.25 degree via Open-Meteo",
-    "retrieved_utc": "2026-12-14T05:51:27Z",
+    "retrieved_utc": "2026-12-14T06:38:18Z",
     "point": [
       -1.8731,
       30.2232
@@ -147,5 +147,6 @@
       }
     ]
   },
-  "note": "Scored with the stored operational models. No refit and no change to the evaluation. Passes after the evaluated period come from Sentinel-1C and Sentinel-1D, which the orbit harmonisation does not yet correct."
+  "labels": "E1 corrected",
+  "note": "Scored with the stored operational models. No refit and no change to the evaluation. Sentinel-1C and 1D backscatter is put on the Sentinel-1A reference with the frozen E1 offsets before the orbit harmonisation."
 }

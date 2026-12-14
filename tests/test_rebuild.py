@@ -116,7 +116,7 @@ def test_forecast_layer_labels_freshness_and_replay(app):
     assert f["state"] == ("Forecast stale" if f["age_days"] > 7 else "Research-only forecast")
     assert f["label"] == "Research-only forecast" and f["model"]["status"] == "Research only"
     assert app.get("/api/v1/map/forecast?h=7&date=2025-11-26").json()["state"] == "Forecast stale"
-    assert f["audit"]["label_reconstruction_complete"] is False
+    assert f["audit"]["label_reconstruction_complete"] is True and f["audit"]["upgrades_blocked"] is True  # E1 served 14 Dec 2026
     assert {r["label"] for r in f["rows"]} <= {"Potential surface-water formation signal", "Evidence insufficient", "Lower forecast priority", "Moderate forecast priority"}
     assert "breeding" not in " ".join(r["label"] for r in f["rows"]).lower()
     past = app.get("/api/v1/map/forecast?h=7&date=2026-03-10").json()
@@ -297,7 +297,7 @@ def test_training_api_guards_and_model_gate(roles, monkeypatch):
     assert r.status_code == 409 and "audit" in r.json()["error"]["message"]
     assert adm.post("/api/v1/models/A-h7-test-synthetic/decision", json={"status": "approved_candidate", "note": "trying anyway"}, headers=W).status_code == 409
     assert adm.post("/api/v1/models/A-h7-test-candidate/decision", json={"status": "rejected", "note": "audit unresolved"}, headers=W).json()["displayed_model_changed"] is False
-    assert V.AUDIT["label_reconstruction_complete"] is False
+    assert V.AUDIT["upgrades_blocked"] is True
     targets = {t["target"]: t for t in an.get("/api/v1/training/targets").json()}
     assert targets["A"]["ready"] and not targets["D"]["ready"] and targets["D"]["needs"]
 
@@ -306,9 +306,10 @@ def test_audit_warning_travels_with_the_product(app):
     b = app.get("/api/v1/bootstrap").json()
     assert b["audit"]["audit_date"] == "2026-11-05" and len(b["audit"]["findings"]) == 4
     assert "297 of the 598" in " ".join(b["audit"]["findings"])
-    assert "0.599" in b["audit"]["findings"][3] and "Sentinel-1C" in b["audit"]["findings"][1]
+    assert "0.598" in b["audit"]["findings"][3] and "Sentinel-1C" in b["audit"]["findings"][1]
     assert app.get("/api/v1/model-audit").json()["applies_to"] == ["v3"]
-    assert "5 November 2026" in app.get("/api/v1/dossier/G0442").json()["model_audit"]["title"]
+    assert "Lake-shore" in app.get("/api/v1/dossier/G0442").json()["model_audit"]["title"]
+    assert "marshland" in b["audit"]["summary"]
 
 
 # ------------------------------------------------- field and interventions
