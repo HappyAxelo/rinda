@@ -741,3 +741,5 @@ dialog.modal { border-radius: var(--r); }
 .zone-row .za { grid-column: 2 / 4; font-size: 13px; color: var(--ink); background: var(--brand-soft); border-radius: 6px; padding: 6px 8px; margin-top: 4px; }
 .ask-tbl { overflow-x: auto; margin: 0 0 6px; } .ask-tbl table { border-collapse: collapse; font-size: 12.5px; }
 .ask-tbl th, .ask-tbl td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; white-space: nowrap; }
+
+#ovZones[aria-busy="true"] .card-b { opacity: .5; }

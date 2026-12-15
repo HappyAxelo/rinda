@@ -220,11 +220,17 @@ export function setIssue(date) {
 }
 const currentRoute = () => location.hash.replace(/^#\/?/, '').split('?')[0] || 'overview';
 
-function setH(h) {
+function selectH(h) {
   state.h = h;
   document.querySelectorAll('#hSeg button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.h === h)));
   fillDates();
-  changed();
+}
+function setH(h) { selectH(h); changed(); }
+// For a page with its own 7/14-day buttons: keeps the top bar in step, the page redraws itself.
+export function setHorizon(h) {
+  if (h === state.h) return;
+  selectH(h);
+  refreshMeta().then(() => renderBanners(currentRoute()));
 }
 
 function stepDate(dir) {

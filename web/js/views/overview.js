@@ -2,6 +2,7 @@
 // no records behind it reads "No data available".
 import { api, card, icon, esc, fmt, stat, pill, empty, makeMap, css, opStatus, chart } from '../ui.js';
 import { mountRefresh } from '../assistant.js';
+import { setHorizon } from '../app.js';
 
 let map;
 export function destroy() { map?.remove(); map = null; }
@@ -10,15 +11,16 @@ const F = { start: '', end: '', province: '', district: '', sector: '', cell: ''
 const PROVINCES = ['Kigali City', 'Eastern', 'Northern', 'Southern', 'Western'];
 
 // Highest-risk zones: ranked by expected new-water points, each with the model's reasons, facts and a local action.
-function zonesHTML(z) {
-  if (!z?.zones?.length) return '';
+function zonesHTML(z, h) {
+  const tools = `<div class="seg" role="group" aria-label="Forecast period" id="ovH">${[7, 14].map((d) => `<button type="button" data-h="${d}" aria-pressed="${d === h}">${d}-day forecast</button>`).join('')}</div>`;
+  if (!z?.zones?.length) return card(`Highest-risk zones, next ${h} days`, empty('No data available', `The ${h}-day zone ranking could not be loaded.`), { flush: true, tools });
   const rows = z.zones.map((r) => `<div class="zone-row">
     <span class="zr">${r.rank}</span>
     <div><a class="zn" href="${r.link}" title="Open this ${esc(r.kind)} on the map">${r.where ? esc(r.where) : `Zone ${esc(r.zone)}`}</a> <span class="hint">${r.points_with_signal ? `${r.points_with_signal} point${r.points_with_signal > 1 ? 's' : ''} with a signal` : 'no point at the alert line'}${r.outlook_places ? ` · ${r.outlook_places} outlook place${r.outlook_places > 1 ? 's' : ''}` : ''}</span>
       <ul>${r.why_model.slice(0, 3).map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>
     <div class="zs"><b style="font-size:15px;color:var(--ink)">${r.expected_new_water_points}</b><br>expected of ${r.points}<br><a href="${r.link}">Map ${icon('arrow')}</a></div>
     <div class="za">${esc(r.action)}${r.top_points?.length ? `<div class="zp">${r.top_points.slice(0, 3).map((x) => `<a href="${x.map_link}" title="Open this point on the map">${icon('pin')}${esc(x.id)} · ${esc(x.coordinates)}</a>`).join('')}</div>` : ''}</div></div>`).join('');
-  return card(`Highest-risk zones, next ${z.horizon_days} days`, rows, { flush: true,
+  return card(`Highest-risk zones, next ${z.horizon_days} days`, rows, { flush: true, tools,
     sub: `Site forecast issued ${esc(fmt.date(z.issue_date))}, check by ${esc(fmt.date(z.target_date))} · ${esc(z.zone_kind)}s`,
     foot: `<span>${esc(z.how_ranked)} ${esc(z.zone_note)}</span>` });
 }
@@ -59,13 +61,35 @@ export async function render(el, st) {
   el.querySelector('#ovF').addEventListener('change', () => { read(); load(); });
   el.querySelector('#fReset').addEventListener('click', () => { Object.keys(F).forEach((k) => { F[k] = ''; }); render(el, st); });
 
+  // The 7/14-day buttons redraw only the zone card, so filters, map and scroll position stay put.
+  const getZones = (h) => api.get(`/api/zones/risk?h=${h}&limit=5`).catch(() => null);
+  function paintZones(z, h) {
+    const host = document.getElementById('ovZones');
+    if (!host) return;
+    host.innerHTML = zonesHTML(z, h);
+    host.querySelectorAll('#ovH button').forEach((b) => b.addEventListener('click', () => pickHorizon(+b.dataset.h)));
+  }
+  async function pickHorizon(h) {
+    if (h === st.h) return;
+    setHorizon(h);
+    const host = document.getElementById('ovZones');
+    host.setAttribute('aria-busy', 'true');
+    host.querySelectorAll('#ovH button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.h === h)));
+    const z = await getZones(h);
+    if (st.h !== h || !host.isConnected) return;   // a later click or another page took over
+    host.removeAttribute('aria-busy');
+    paintZones(z, h);
+    host.querySelector(`#ovH [data-h="${h}"]`)?.focus({ preventScroll: true });
+  }
+
   async function load() {
+    const h = st.h;
     const body = document.getElementById('ovBody');
     const [o, ol, g20, zr] = await Promise.all([api.get(`/api/overview?${qs()}`), api.get('/api/outlook'), api.get('/api/map/grid20').catch(() => null),
-      api.get('/api/zones/risk?h=7&limit=5').catch(() => null)]);
+      getZones(h)]);
     const c = o.counts, cov = o.coverage;
     const where = cov.onboarded ? '' : `<div class="note warn" style="margin-bottom:18px">${icon('info')} <b>${esc(cov.area)} is not onboarded.</b> ${esc(cov.note)}</div>`;
-    body.innerHTML = `${where}${dailyHTML(g20)}${zr ? `<div style="margin-bottom:18px">${zonesHTML(zr)}</div>` : ''}${g20?.available ? `<details style="margin:-6px 0 18px"><summary class="hint" style="cursor:pointer">${siteSummary(ol)}</summary>${outlookHTML(ol)}</details>` : outlookHTML(ol)}
+    body.innerHTML = `${where}${dailyHTML(g20)}<div id="ovZones" style="margin-bottom:18px"></div>${g20?.available ? `<details style="margin:-6px 0 18px"><summary class="hint" style="cursor:pointer">${siteSummary(ol)}</summary>${outlookHTML(ol)}</details>` : outlookHTML(ol)}
     <div class="stats">
       ${stat('Geographic coverage', cov.onboarded ? `${cov.operational_sectors} sector` : null, cov.onboarded ? 'Gikomero, Gasabo District. Pilot only.' : '', 'map')}
       ${stat('Registered monitoring locations', c.registered_locations, cov.onboarded && !F.cell ? `${cov.sites_in_sector} inside the sector, ${cov.sites_outside_sector} around it` : '', 'pin')}
@@ -89,6 +113,7 @@ export async function render(el, st) {
       ${card('Evidence status of inspected locations', Object.keys(o.status_counts).length ? `<div class="list">${Object.entries(o.status_counts).map(([k, n]) => `<div><span>${opStatus(k, o.status_labels[k])}</span><b>${n}</b></div>`).join('')}</div>` : empty('No field activity recorded', 'Statuses appear once inspections are assigned and observations recorded.'), { flush: true })}
       ${card('Forecast status', `<p style="margin:0;color:var(--ink-2)">Forecasts are shown as research-only leads on the surveillance map. They are not counted above and never authorise treatment.</p>`)}
     </div>`;
+    if (st.h === h) paintZones(zr, h); else getZones(st.h).then((z) => paintZones(z, st.h));
     drawMap(st, o, cells);
     drawOutlook(ol);
   }
