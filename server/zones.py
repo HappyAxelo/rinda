@@ -37,6 +37,7 @@ ZONE_KM = float(os.environ.get("RINDA_ZONE_KM", "2"))
 TOP_POINTS = 3          # points per zone whose model drivers explain the zone
 _CACHE: dict = {}
 _LOCK = threading.Lock()
+_COMPUTE = threading.Lock()   # held while model contributions are computed
 
 # What a feature family pushing the forecast UP means, in words field staff use.
 WHY = {
@@ -129,27 +130,30 @@ def zone_centre(z: str) -> tuple[float, float] | None:
 
 
 # ------------------------------------------------------------------ model drivers
-def _contributions(h: int, d: str) -> dict:
-    """Per-site family contributions (log-odds) at one issue date, computed once per issue and model."""
+def _contributions(h: int, d: str, ids: list[str]) -> dict:
+    """Per-site family contributions (log-odds) at one issue date, for the named sites only.
+
+    TreeSHAP over every point takes about a minute of processor time at 7 days, so only the points that explain a
+    returned zone are computed. Each is kept per issue and model. One request computes at a time, so requests that
+    arrive together wait for the first result instead of repeating the work."""
     m = ENGINE.models.get(h)
-    key = (h, d, getattr(m, "fingerprint", None))
-    with _LOCK:
-        if key in _CACHE:
-            return _CACHE[key]
-    out: dict = {}
     tbl = ENGINE.tables.get(h)
-    if m is not None and tbl is not None:
-        X = tbl.at_date(d) if hasattr(tbl, "at_date") else tbl[tbl.date == d]
-        if len(X):
-            C = np.asarray(m.contributions(X))[:, :-1]
-            fams = [family_of(c) for c in m.fcols]
-            uniq = sorted(set(fams))
-            idx = {f: [i for i, x in enumerate(fams) if x == f] for f in uniq}
-            for row, sid in zip(C, X.site_id.astype(str)):
-                out[sid] = {f: float(row[idx[f]].sum()) for f in uniq}
-    with _LOCK:
-        _CACHE[key] = out
-    return out
+    key = (h, d, getattr(m, "fingerprint", None))
+    with _COMPUTE:
+        with _LOCK:
+            done = _CACHE.setdefault(key, {})
+        missing = set(ids) - done.keys()
+        if missing and m is not None and tbl is not None:
+            X = tbl.at_date(d) if hasattr(tbl, "at_date") else tbl[tbl.date == d]
+            X = X[X.site_id.astype(str).isin(missing)].reset_index(drop=True)
+            if len(X):
+                C = np.asarray(m.contributions(X))[:, :-1]
+                fams = [family_of(c) for c in m.fcols]
+                uniq = sorted(set(fams))
+                idx = {f: [i for i, x in enumerate(fams) if x == f] for f in uniq}
+                for row, sid in zip(C, X.site_id.astype(str)):
+                    done[sid] = {f: float(row[idx[f]].sum()) for f in uniq}
+        return {s: done[s] for s in ids if s in done}
 
 
 def _reasons(fam_sum: dict) -> tuple[list[dict], list[str]]:
@@ -198,7 +202,6 @@ def ranking(u: User, h: int = 7, limit: int = 8, in_sector_only: bool = False, z
     d, f = st.forecast(h, None)
     meta = R.forecast_meta(h, d)
     sa = G.site_areas()
-    contrib = _contributions(h, d)
     zones: dict = defaultdict(lambda: {"points": []})
     for r in f.itertuples():
         a = sa.get(r.site_id, {})
@@ -222,11 +225,6 @@ def ranking(u: User, h: int = 7, limit: int = 8, in_sector_only: bool = False, z
     for z, v in zones.items():
         pts = sorted(v["points"], key=lambda x: -x["p"])
         top = pts[:TOP_POINTS]
-        fam: dict = defaultdict(float)
-        for x in top:
-            for k, c in (contrib.get(x["id"]) or {}).items():
-                fam[k] += c
-        drivers, why = _reasons(fam)
         pl = sorted(places.get(z, []), key=lambda p: -p["p_max"])
         fz = field.get(z) or {}
         high = [x for x in pts if x["category"] == "high"]
@@ -262,24 +260,34 @@ def ranking(u: User, h: int = 7, limit: int = 8, in_sector_only: bool = False, z
                                     "zone": p["zone"], **P.describe(p["lat"], p["lon"], p["id"])} for p in pl[:3]],
             "outlook_places": len(pl), "outlook_max_chance": round(pl[0]["p_max"], 3) if pl else None,
             "outlook_area_ha": round(sum(p["area_m2"] for p in pl) / 1e4, 2) if pl else 0,
-            "field": dict(fz) if fz else None, "why_model": why, "drivers": drivers, "facts": facts, "action": action,
+            "field": dict(fz) if fz else None, "why_model": [], "drivers": [], "facts": facts, "action": action,
             "link": _zone_link(z, h, d, pts),
             "outlook_link": f"#/map?layers=grid&highlight={','.join(p['id'] for p in pl[:25])}" if pl else None,
         })
     rows.sort(key=lambda r: (-r["expected_new_water_points"], -r["outlook_places"]))
     for i, r in enumerate(rows):
         r["rank"] = i + 1
+    total = len(rows)
     if zone:
         q = zone.strip().lower()
         exact = [r for r in rows if r["zone"].lower() == q]
         rows = exact or [r for r in rows if r["zone"].lower().startswith(q) or (r.get("where") or "").lower().startswith(q)]
     lim = max(1, min(int(limit or 8), 30))
+    rows = rows[:lim]
+    # reasons only for the zones returned: the ranking itself does not need them
+    contrib = _contributions(h, d, [str(x["id"]) for r in rows for x in r["top_points"]])
+    for r in rows:
+        fam: dict = defaultdict(float)
+        for x in r["top_points"]:
+            for k, c in (contrib.get(str(x["id"])) or {}).items():
+                fam[k] += c
+        r["drivers"], r["why_model"] = _reasons(fam)
     return {
         "horizon_days": h, "issue_date": d, "target_date": meta["target_date"], "age_days": meta["age_days"],
         "state": "Forecast stale" if meta["status"] == "stale" else "Research-only forecast",
         "scope": ("monitoring points and outlook places inside Gikomero Sector only" if in_sector_only else
                   "the whole monitoring area, inside and around Gikomero Sector"),
-        "zone_kind": zone_kind(), "zones_total": len(rows) if not zone else None,
+        "zone_kind": zone_kind(), "zones_total": total if not zone else None,
         "how_ranked": "Zones are ranked by expected new-water points: the sum of the site-forecast probabilities of the zone's monitoring points, "
                       "that is how many of them the model expects to turn wet by the target date. Reasons come from the model's own per-input "
                       "contributions at the zone's highest points; outlook places and field findings are listed as facts and do not change the rank.",
@@ -288,7 +296,7 @@ def ranking(u: User, h: int = 7, limit: int = 8, in_sector_only: bool = False, z
                       f"Cell boundaries are not loaded, so zones are {ZONE_KM:g} km squares of the monitoring area: letter = column from the west, "
                       "number = row from the north (A1 is the north-west corner)."),
         "points_note": "Only monitoring points that were dry on the issue date are forecast; points already holding water are not counted.",
-        "zones": rows[:lim],
+        "zones": rows,
         "caution": "A high-risk zone is a place to inspect first. New water is not breeding: larvae must be found by dipping, and treatment needs "
                    "a suitability assessment and a supervisor's authorisation.",
     }

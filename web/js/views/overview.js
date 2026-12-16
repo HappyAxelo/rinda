@@ -11,8 +11,9 @@ const F = { start: '', end: '', province: '', district: '', sector: '', cell: ''
 const PROVINCES = ['Kigali City', 'Eastern', 'Northern', 'Southern', 'Western'];
 
 // Highest-risk zones: ranked by expected new-water points, each with the model's reasons, facts and a local action.
-function zonesHTML(z, h) {
+function zonesHTML(z, h, loading = false) {
   const tools = `<div class="seg" role="group" aria-label="Forecast period" id="ovH">${[7, 14].map((d) => `<button type="button" data-h="${d}" aria-pressed="${d === h}">${d}-day forecast</button>`).join('')}</div>`;
+  if (loading) return card(`Highest-risk zones, next ${h} days`, '<p class="hint" role="status" style="margin:0;padding:16px">Loading the zone ranking…</p>', { flush: true, tools });
   if (!z?.zones?.length) return card(`Highest-risk zones, next ${h} days`, empty('No data available', `The ${h}-day zone ranking could not be loaded.`), { flush: true, tools });
   const rows = z.zones.map((r) => `<div class="zone-row">
     <span class="zr">${r.rank}</span>
@@ -63,10 +64,10 @@ export async function render(el, st) {
 
   // The 7/14-day buttons redraw only the zone card, so filters, map and scroll position stay put.
   const getZones = (h) => api.get(`/api/zones/risk?h=${h}&limit=5`).catch(() => null);
-  function paintZones(z, h) {
+  function paintZones(z, h, loading = false) {
     const host = document.getElementById('ovZones');
     if (!host) return;
-    host.innerHTML = zonesHTML(z, h);
+    host.innerHTML = zonesHTML(z, h, loading);
     host.querySelectorAll('#ovH button').forEach((b) => b.addEventListener('click', () => pickHorizon(+b.dataset.h)));
   }
   async function pickHorizon(h) {
@@ -83,10 +84,8 @@ export async function render(el, st) {
   }
 
   async function load() {
-    const h = st.h;
     const body = document.getElementById('ovBody');
-    const [o, ol, g20, zr] = await Promise.all([api.get(`/api/overview?${qs()}`), api.get('/api/outlook'), api.get('/api/map/grid20').catch(() => null),
-      getZones(h)]);
+    const [o, ol, g20] = await Promise.all([api.get(`/api/overview?${qs()}`), api.get('/api/outlook'), api.get('/api/map/grid20').catch(() => null)]);
     const c = o.counts, cov = o.coverage;
     const where = cov.onboarded ? '' : `<div class="note warn" style="margin-bottom:18px">${icon('info')} <b>${esc(cov.area)} is not onboarded.</b> ${esc(cov.note)}</div>`;
     body.innerHTML = `${where}${dailyHTML(g20)}<div id="ovZones" style="margin-bottom:18px"></div>${g20?.available ? `<details style="margin:-6px 0 18px"><summary class="hint" style="cursor:pointer">${siteSummary(ol)}</summary>${outlookHTML(ol)}</details>` : outlookHTML(ol)}
@@ -113,7 +112,10 @@ export async function render(el, st) {
       ${card('Evidence status of inspected locations', Object.keys(o.status_counts).length ? `<div class="list">${Object.entries(o.status_counts).map(([k, n]) => `<div><span>${opStatus(k, o.status_labels[k])}</span><b>${n}</b></div>`).join('')}</div>` : empty('No field activity recorded', 'Statuses appear once inspections are assigned and observations recorded.'), { flush: true })}
       ${card('Forecast status', `<p style="margin:0;color:var(--ink-2)">Forecasts are shown as research-only leads on the surveillance map. They are not counted above and never authorise treatment.</p>`)}
     </div>`;
-    if (st.h === h) paintZones(zr, h); else getZones(st.h).then((z) => paintZones(z, st.h));
+    // the ranking can take a while on a server that has just started, so the rest of the page does not wait for it
+    const h = st.h, zh = document.getElementById('ovZones');
+    paintZones(null, h, true);
+    getZones(h).then((z) => { if (st.h === h && zh.isConnected) paintZones(z, h); });
     drawMap(st, o, cells);
     drawOutlook(ol);
   }

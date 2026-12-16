@@ -53,6 +53,18 @@ def test_zone_names_follow_the_map_grid(monkeypatch):
     assert zones.zone_of(lat, lon) == "C2"
 
 
+def test_zone_reasons_are_computed_only_for_the_zones_returned(roles, monkeypatch):
+    m = zones.ENGINE.models[7]
+    real, sizes = m.contributions, []
+    monkeypatch.setattr(m, "contributions", lambda X: (sizes.append(len(X)), real(X))[1])
+    zones.clear_cache()
+    j = roles["viewer"].get("/api/v1/zones/risk?h=7&limit=2").json()
+    assert len(j["zones"]) == 2 < j["zones_total"] and all(z["why_model"] and z["drivers"] for z in j["zones"])
+    assert len(sizes) == 1 and sizes[0] <= 2 * zones.TOP_POINTS
+    assert roles["viewer"].get("/api/v1/zones/risk?h=7&limit=2").json()["zones"] == j["zones"]
+    assert len(sizes) == 1                                       # the second answer reuses the first
+
+
 def test_assistant_tools_read_zones_and_status(roles):
     from security import User
     sup = User(id=1, email="s@example.org", name="S", role="supervisor")
