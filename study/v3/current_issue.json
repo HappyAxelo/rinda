@@ -1,21 +1,21 @@
 {
-  "issued_utc": "2026-12-17T07:03:25Z",
+  "issued_utc": "2026-12-18T06:18:06Z",
   "horizons": {
     "7": {
       "model_trained_to": "2026-12-05",
       "last_evaluated_issue": "2026-12-05",
       "first_open_issue": "2026-12-10",
-      "latest_issue": "2026-12-16",
-      "issues_added": 3,
-      "rows_added": 1653,
+      "latest_issue": "2026-12-17",
+      "issues_added": 4,
+      "rows_added": 2198,
       "rows_with_outcome": 1089,
-      "events_with_outcome": 2,
+      "events_with_outcome": 13,
       "inputs_reproduced_on_overlap": 1.0,
       "overlap_rows": 159472,
       "missing_input_share_latest": {
         "geometry": 0.0,
         "orbit_memory": 0.0,
-        "site_memory": 0.081,
+        "site_memory": 0.084,
         "past_outcomes": 0.0,
         "season": 0.0,
         "neighbourhood": 0.0,
@@ -26,126 +26,46 @@
         "era5land": 0.087,
         "chirps": 0.0,
         "nwp_forecast": 0.0,
-        "sar_base": 0.045
+        "sar_base": 0.023
       }
     },
     "14": {
       "model_trained_to": "2026-11-29",
       "last_evaluated_issue": "2026-11-29",
       "first_open_issue": "2026-12-04",
-      "latest_issue": "2026-12-16",
-      "issues_added": 5,
-      "rows_added": 2741,
-      "rows_with_outcome": 550,
-      "events_with_outcome": 0,
+      "latest_issue": "2026-12-17",
+      "issues_added": 6,
+      "rows_added": 3286,
+      "rows_with_outcome": 1088,
+      "events_with_outcome": 13,
       "inputs_reproduced_on_overlap": 1.0,
       "overlap_rows": 154016,
       "missing_input_share_latest": {
         "geometry": 0.0,
         "orbit_memory": 0.0,
-        "site_memory": 0.081,
+        "site_memory": 0.084,
         "past_outcomes": 0.0,
         "season": 0.0,
         "neighbourhood": 0.0,
         "rain_response_past": 0.0,
         "terrain": 0.0,
         "static_water_landcover": 0.0,
-        "sar_base": 0.045
+        "sar_base": 0.023
       }
     }
   },
   "inputs": {
-    "sentinel1_last_pass": "2026-12-16",
+    "sentinel1_last_pass": "2026-12-17",
     "sentinel1_recent_passes": null,
-    "sentinel2_last": "2026-11-29",
-    "era5land_last": "2026-12-17",
-    "chirps_last": "2026-12-10",
-    "nwp_last": "2026-12-25"
+    "sentinel2_last": "2026-12-17",
+    "era5land_last": "2026-12-18",
+    "chirps_last": "2026-12-15",
+    "nwp_last": "2026-12-26"
   },
   "weather_outlook": {
-    "source": "ECMWF IFS 0.25 degree via Open-Meteo",
-    "retrieved_utc": "2026-12-17T07:03:49Z",
-    "point": [
-      -1.8731,
-      30.2232
-    ],
-    "days": [
-      {
-        "date": "2026-12-17",
-        "rain_mm": 0.7,
-        "temp_c": 19.2
-      },
-      {
-        "date": "2026-12-18",
-        "rain_mm": 7.2,
-        "temp_c": 18.5
-      },
-      {
-        "date": "2026-12-19",
-        "rain_mm": 3.0,
-        "temp_c": 18.8
-      },
-      {
-        "date": "2026-12-20",
-        "rain_mm": 14.8,
-        "temp_c": 18.1
-      },
-      {
-        "date": "2026-12-21",
-        "rain_mm": 2.8,
-        "temp_c": 18.4
-      },
-      {
-        "date": "2026-12-22",
-        "rain_mm": 2.8,
-        "temp_c": 18.9
-      },
-      {
-        "date": "2026-12-23",
-        "rain_mm": 7.0,
-        "temp_c": 17.5
-      },
-      {
-        "date": "2026-12-24",
-        "rain_mm": 2.8,
-        "temp_c": 18.5
-      },
-      {
-        "date": "2026-12-25",
-        "rain_mm": 1.2,
-        "temp_c": 18.9
-      },
-      {
-        "date": "2026-12-26",
-        "rain_mm": 3.2,
-        "temp_c": 18.5
-      },
-      {
-        "date": "2026-12-27",
-        "rain_mm": 1.4,
-        "temp_c": 19.1
-      },
-      {
-        "date": "2026-12-28",
-        "rain_mm": 1.4,
-        "temp_c": 19.4
-      },
-      {
-        "date": "2026-12-29",
-        "rain_mm": 2.0,
-        "temp_c": 19.5
-      },
-      {
-        "date": "2026-12-30",
-        "rain_mm": 2.4,
-        "temp_c": 19.7
-      },
-      {
-        "date": "2026-12-31",
-        "rain_mm": null,
-        "temp_c": null
-      }
-    ]
+    "source": "ECMWF IFS via Open-Meteo",
+    "error": "ConnectionError",
+    "days": []
   },
   "labels": "E1 corrected",
   "note": "Scored with the stored operational models. No refit and no change to the evaluation. Sentinel-1C and 1D backscatter is put on the Sentinel-1A reference with the frozen E1 offsets before the orbit harmonisation."
