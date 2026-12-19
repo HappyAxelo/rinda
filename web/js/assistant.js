@@ -184,6 +184,7 @@ function noteSettings(pane) {
   const note = pane.querySelector('.ask-note');
   if (!note || !S.settings) return;
   note.textContent = !S.settings.enabled ? S.settings.reason : !S.settings.signed_in ? 'Sign in to ask questions.'
+    : S.settings.mode === 'records' ? 'Short answers read straight from RINDA\'s records'
     : `Answers from RINDA's records · questions are sent to ${S.settings.sends_to}`;
 }
 

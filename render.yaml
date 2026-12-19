@@ -22,6 +22,10 @@ services:
         value: "1"
       - key: RINDA_TRAINING        # training needs more memory than the 512 MB plan; run it on a larger server
         value: "0"
+      - key: RINDA_LLM_API_KEY     # Ask RINDA: free Groq key (console.groq.com/keys); without it, answers come from the records only
+        sync: false
+      - key: RINDA_GEMINI_API_KEY  # optional backup provider (aistudio.google.com/apikey), used when Groq fails
+        sync: false
       - key: RINDA_ADMIN_EMAIL
         value: admin@rinda.local
       - key: RINDA_ADMIN_PASSWORD  # generated once; read it in the Render dashboard

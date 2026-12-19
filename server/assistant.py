@@ -5,10 +5,13 @@ exactly what that user may see. Each tool result carries ready-made map links; t
 (#/...). The model is reached through the OpenAI-style chat interface that Groq, Google Gemini and Ollama all offer, so
 the provider can be changed by setting, with no code change. Conversations are kept on the server for an hour.
 
-Off by default, because questions and map data are sent to the chosen provider. The operator sets, on the server:
-  RINDA_ASSISTANT=on                      explicit opt-in
+It never goes dark. With no chat-model key, or when every provider fails (free-plan limit, rejected key, network), it
+answers from RINDA's own records directly (answer_from_records), so nothing leaves the server. Saving a key is the
+operator's opt-in to sending questions and map data to that provider; RINDA_ASSISTANT=off switches the panel off entirely.
+  RINDA_LLM_API_KEY=<key>                 free-plan key for the main provider (or the file ~/.rinda/llm_api_key)
   RINDA_LLM_PROVIDER=groq                 groq (default), gemini, or ollama (a model running on this computer); or the file ~/.rinda/llm_provider
-  RINDA_LLM_API_KEY=<key>                 from the provider's free plan (or the file ~/.rinda/llm_api_key); not needed for ollama
+  RINDA_GROQ_API_KEY / RINDA_GEMINI_API_KEY   optional backup keys: if the main provider fails, the next one with a key answers
+  RINDA_ASSISTANT=off                     optional: switch Ask RINDA off
   RINDA_LLM_MODEL=<model id>              optional; each provider has a default below
   RINDA_ASSISTANT_HOURLY=40               optional: questions per user per hour
 Free plans are rate-limited (Groq: about 30 requests a minute and 8,000 tokens a minute on the default model), so tool
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -56,39 +60,70 @@ PROVIDERS = {
 KEY_FILE = os.path.join(os.path.expanduser("~"), ".rinda", "llm_api_key")   # outside the repository and OneDrive
 
 
-def _api_key() -> str:
-    k = os.environ.get("RINDA_LLM_API_KEY", "").strip()
-    if not k and os.path.isfile(KEY_FILE):
-        with open(KEY_FILE, encoding="utf-8-sig") as f:
-            k = f.read().strip()
+def _read_file(name: str) -> str:
+    f = os.path.join(os.path.dirname(KEY_FILE), name)
+    try:
+        if os.path.isfile(f):
+            with open(f, encoding="utf-8-sig") as fh:
+                return fh.read().strip()
+    except OSError:
+        pass
+    return ""
+
+
+def _api_key(pkey: str | None = None) -> str:
+    """The key for provider pkey (default: the main provider). The main provider also takes RINDA_LLM_API_KEY / llm_api_key."""
+    main = _main_key()
+    pkey = pkey or main
+    k = os.environ.get(f"RINDA_{pkey.upper()}_API_KEY", "").strip() or _read_file(f"{pkey}_api_key")
+    if not k and pkey == main:
+        k = os.environ.get("RINDA_LLM_API_KEY", "").strip()
+        if not k and os.path.isfile(KEY_FILE):
+            with open(KEY_FILE, encoding="utf-8-sig") as f:
+                k = f.read().strip()
     return k
 
 
-def provider() -> dict:
-    key = os.environ.get("RINDA_LLM_PROVIDER", "").strip().lower()
-    pf = os.path.join(os.path.dirname(KEY_FILE), "llm_provider")
-    if not key and os.path.isfile(pf):
-        with open(pf, encoding="utf-8-sig") as f:
-            key = f.read().strip().lower()
-    key = key or "groq"
-    p = PROVIDERS.get(key, PROVIDERS["groq"]) | {"key": key if key in PROVIDERS else "groq"}
-    p["model"] = os.environ.get("RINDA_LLM_MODEL", "").strip() or p["model"]
-    p["base"] = os.environ.get("RINDA_LLM_BASE_URL", "").strip() or p["base"]
+def _main_key() -> str:
+    key = os.environ.get("RINDA_LLM_PROVIDER", "").strip().lower() or _read_file("llm_provider").lower()
+    return key if key in PROVIDERS else "groq"
+
+
+def provider(pkey: str | None = None) -> dict:
+    main = _main_key()
+    key = pkey or main
+    p = PROVIDERS[key] | {"key": key}
+    if key == main:                      # model and address overrides apply to the main provider
+        p["model"] = os.environ.get("RINDA_LLM_MODEL", "").strip() or p["model"]
+        p["base"] = os.environ.get("RINDA_LLM_BASE_URL", "").strip() or p["base"]
     return p
 
 
+def providers() -> list[dict]:
+    """Providers that can be tried, main one first: those with a key (ollama only when chosen as the main provider)."""
+    main = _main_key()
+    out = []
+    for k in [main, *[k for k in PROVIDERS if k != main]]:
+        p = provider(k)
+        if p["needs_key"] and not _api_key(k):
+            continue
+        if not p["needs_key"] and k != main:
+            continue
+        out.append(p)
+    return out
+
+
 def settings() -> dict:
-    opted_in = os.environ.get("RINDA_ASSISTANT", "").strip().lower() in ("on", "1", "true")
-    p = provider()
-    has_key = bool(_api_key()) or not p["needs_key"]
-    reason = None
-    if not opted_in:
-        reason = "Ask RINDA is switched off on this installation (RINDA_ASSISTANT is not set to on)."
-    elif not has_key:
-        reason = f"No API key is configured for {p['name']} (RINDA_LLM_API_KEY or ~/.rinda/llm_api_key)."
-    return {"enabled": reason is None, "reason": reason, "provider": p["key"], "model": p["model"],
-            "sends_to": p["name"] if opted_in else None,
-            "note": "Answers come only from RINDA's own records, read with your account's permissions."}
+    switched_off = os.environ.get("RINDA_ASSISTANT", "").strip().lower() in ("off", "0", "false", "no")
+    chain = [] if switched_off else providers()
+    p = chain[0] if chain else provider()
+    mode = "off" if switched_off else "model" if chain else "records"
+    return {"enabled": not switched_off, "mode": mode,
+            "reason": "Ask RINDA is switched off on this installation (RINDA_ASSISTANT=off)." if switched_off else None,
+            "provider": p["key"], "model": p["model"], "backups": [x["key"] for x in chain[1:]],
+            "sends_to": p["name"] if mode == "model" else None,
+            "note": ("Answers come only from RINDA's own records, read with your account's permissions." if mode != "records" else
+                     "Answers are read straight from RINDA's records; no chat model is configured, so nothing leaves this server.")}
 
 
 # ------------------------------------------------------------------ links
@@ -464,12 +499,12 @@ class ProviderError(Exception):
         self.status, self.retry_after = status, retry_after
 
 
-def _chat_stream(messages: list[dict], tools: list[dict], model: str | None = None):
+def _chat_stream(messages: list[dict], tools: list[dict], model: str | None = None, prov: dict | None = None):
     """POST /chat/completions with stream=true. Yields ("text", str) as text arrives, then ("final", {content, tool_calls})."""
     import httpx
-    p = provider()
+    p = prov or provider()
     headers = {"content-type": "application/json"}
-    key = _api_key()
+    key = _api_key(p["key"])
     if key:
         headers["authorization"] = f"Bearer {key}"
     model = model or p["model"]
@@ -567,6 +602,172 @@ def _sse(obj: dict) -> str:
     return f"data: {json.dumps(obj)}\n\n"
 
 
+# ------------------------------------------------------------------ answers without a chat model (never fails)
+def _route(question: str) -> tuple[str, dict]:
+    q = question.lower()
+    m = re.search(r"\b(g20-[\w-]+|g0\d{3}|h\d{4})\b", q)
+    if m and m.group(1).startswith("g0"):
+        return ("explain_location" if re.search(r"\bwhy\b", q) else "location"), {"id": m.group(1).upper()}
+    if m:
+        return "location", {"id": m.group(1).upper()}
+    rules = [("forecast_status", r"up to date|update|current|fresh|stale|how old|latest forecast|issued"),
+             ("reliability", r"reliab|trust|accura|skill|how good|confiden"),
+             ("weather", r"weather|rain|temperat|humid"),
+             ("sensors", r"sensor|node|iot|device"),
+             ("satellite_water", r"radar|satellite|sentinel|pass\b|water signal"),
+             ("field_and_operations", r"field|inspection|larva|sample|treat|operation|dipping"),
+             ("zone_risk", r"zone|area|cell|where|risk|inspect|team|priorit|most|highest")]
+    for name, pat in rules:
+        if re.search(pat, q):
+            return name, {"in_sector_only": True} if name == "zone_risk" and "inside" in q and "sector" in q else {}
+    return "situation", {}
+
+
+def _links(d, n: int = 3) -> list[str]:
+    out = []
+    def walk(x, k=None):
+        if isinstance(x, dict):
+            for kk, v in x.items():
+                walk(v, kk)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, k)
+        elif isinstance(x, str) and x.startswith("#/") and len(out) < n and x not in out:
+            out.append(x)
+    walk(d)
+    return out
+
+
+def _fmt(name: str, d: dict) -> str:
+    if not isinstance(d, dict):
+        return ""
+    if d.get("available") is False or d.get("found") is False or d.get("restricted"):
+        return str(d.get("message") or d.get("reason") or "RINDA has no record for this.")
+    L = []
+    if name == "forecast_status":
+        L.append(f"Today is {d.get('today')}. The site forecast was last issued on **{d.get('site_forecast_latest_issue') or 'unknown'}**"
+                 + (f" and the daily outlook on **{d['daily_outlook_issue']}** (radar pass {d.get('daily_outlook_radar_pass')})." if d.get("daily_outlook_issue") else "."))
+        if d.get("status") in ("running", "scheduled_running"):
+            L.append(f"An update is running now ({d.get('phase') or 'starting'}).")
+        elif d.get("status") == "failed":
+            L.append(f"The last update failed: {d.get('message')}")
+        L += [f"- {d.get('how_to_update')}", f"- {d.get('note')}", "[Open the Overview](#/overview)"]
+    elif name == "situation":
+        o = d.get("daily_outlook")
+        if o:
+            L.append(f"Daily outlook issued {o['issue_date']} from the radar pass of {o['radar_pass']}: **{o['places']} places** where new water may "
+                     f"form, {o['inland_places']} of them inland (check on foot). [Show them on the map]({o['link']})")
+        for h in d.get("site_forecast") or []:
+            L.append(f"- {h['horizon_days']}-day site forecast (issued {h['issue_date']}, check by {h['check_by']}): {h['new_water_signal']} locations "
+                     f"with a new-water signal, {h['of_which_in_sector']} inside the sector. [Show them]({h['link_signal_sites']})")
+        for w in (d.get("what_to_do") or [])[:3]:
+            L.append(f"- {w['text']}")
+        if d.get("rain_next_7d_mm") is not None:
+            L.append(f"Rain forecast for the next 7 days: {d['rain_next_7d_mm']} mm.")
+    elif name == "zone_risk":
+        L.append(f"Zones with the most expected new-water points ({d.get('horizon_days')}-day forecast issued {d.get('issue_date')}, {d.get('scope')}):")
+        for z in d.get("zones") or []:
+            why = "; ".join(z.get("why_model") or [])
+            L.append(f"- **{z.get('zone')}** (rank {z.get('rank')}): {z.get('expected_new_water_points')} expected new-water points"
+                     + (f". Why: {why}" if why else "") + (f". Action: {z['action']}" if z.get("action") else "")
+                     + (f" [Open on the map]({z['link']})" if z.get("link") else ""))
+        if d.get("how_ranked"):
+            L.append(d["how_ranked"].split(":")[0] + ".")
+    elif name == "reliability":
+        L += [f"- {x}" for x in d.get("daily_outlook_7_days") or []]
+        L += [f"- {d.get('daily_outlook_inland')}", f"- {d.get('site_forecast_audit')}", d.get("rules", ""),
+              "[Model assurance](#/assurance) · [Research alignment](#/research)"]
+    elif name == "weather":
+        sr = d.get("station_record") or {}
+        L.append(f"Station record to {sr.get('record_ends') or sr.get('observed_date') or 'unknown'}: rain {sr.get('rain_7d_mm')} mm over 7 days, "
+                 f"{sr.get('rain_30d_mm')} mm over 30 days; mean temperature {sr.get('temp_mean_c')} °C.")
+        rf = d.get("rain_forecast") or {}
+        if rf.get("rain_7d_mm") is not None:
+            L.append(f"Rain forecast for the next 7 days: {rf['rain_7d_mm']} mm.")
+        L.append(d.get("note", ""))
+    elif name == "sensors":
+        nodes = d.get("nodes") or []
+        L.append(f"{len(nodes)} sensor nodes:")
+        L += [f"- {n.get('node_id')}: {n.get('status')}, last message {n.get('last_received_utc') or 'never'}" for n in nodes[:8]]
+    elif name == "satellite_water":
+        L += [d.get("summary", ""), d.get("caution", "")]
+    elif name == "field_and_operations":
+        e, o = d.get("entomology") or {}, d.get("operations") or {}
+        L.append(f"{e.get('records', 0)} field records ({', '.join(f'{k}: {v}' for k, v in (e.get('by_kind') or {}).items()) or 'none'}).")
+        if o.get("status_counts"):
+            L.append("Operations: " + ", ".join(f"{k}: {v}" for k, v in o["status_counts"].items()) + ".")
+        L.append(d.get("note", ""))
+    elif name in ("location", "explain_location"):
+        L.append(f"**{d.get('id')}**" + (f", {d['where']}" if d.get("where") else "") + (f" at {d['coordinates']}" if d.get("coordinates") else "")
+                 + (f", near {d['near']}" if d.get("near") else "") + ".")
+        for k in ("kind", "status", "evidence_tier", "category", "probability", "p_max", "why_model"):
+            if d.get(k) not in (None, "", []):
+                L.append(f"- {k.replace('_', ' ')}: {d[k]}")
+        for x in (d.get("top_inputs") or [])[:4]:
+            L.append(f"- {x['input']} = {x['value']} ({'raises' if x['push'] > 0 else 'lowers'} the chance)")
+    text = "\n".join(x for x in L if x)
+    extra = [x for x in _links(d) if f"({x})" not in text]
+    if extra and "](#/" not in text:
+        text += "\n" + " · ".join(f"[Open on the map]({u})" if u.startswith("#/map") else f"[Open]({u})" for u in extra[:2])
+    return text
+
+
+def answer_from_records(question: str, u: User) -> str:
+    """A plain answer built from one tool's result, for when no chat model can answer. Never raises."""
+    head = "Answered straight from RINDA's records (no chat model available right now):"
+    for name, args in (_route(question), ("situation", {})):
+        try:
+            out, err = _run_tool(name, args, u)
+            if err:
+                continue
+            body = _fmt(name, json.loads(out))
+            if body.strip():
+                return f"{head}\n{body}"
+        except Exception:  # try the next, simpler answer
+            continue
+    return (f"{head}\nThe records could not be read just now. The Overview and the map show the latest forecast. "
+            "[Open the Overview](#/overview) · [Open the map](#/map?layers=grid)")
+
+
+def _model_round(work: list[dict], chain: list[dict], state: dict):
+    """One model turn, trying every provider and model in turn. Yields SSE strings; sets state['final'].
+    Raises ProviderError/Exception only when every candidate failed before any text was sent."""
+    candidates = [(p, m) for p in chain for m in [p["model"], *[x for x in p.get("fallbacks", []) if x != p["model"]]]]
+    waited = False
+    while True:
+        limited, last = [], None
+        for p, m in candidates:
+            started = False
+            try:
+                for kind, val in _chat_stream(work, TOOL_SPECS, m, p):
+                    if kind == "text":
+                        started = True
+                        state["answer"] += val
+                        yield _sse({"type": "text", "text": val})
+                    else:
+                        state["final"] = val
+                if state.get("final") is not None:
+                    return
+            except ProviderError as e:
+                if started:
+                    raise
+                last = e
+                if e.status == 429:
+                    limited.append(e)
+            except Exception as e:  # network, timeout, malformed stream: try the next candidate
+                if started:
+                    raise
+                last = e
+        if limited and not waited and len(limited) == len(candidates):
+            wait = min((e.retry_after or 60) for e in limited)
+            if wait <= 20:
+                waited = True
+                yield _sse({"type": "status", "text": f"Free plan busy, waiting {int(wait) + 1} s"})
+                time.sleep(wait + 0.5)
+                continue
+        raise last or ProviderError(503, "no provider answered")
+
+
 def answer_stream(question: str, cid: str | None, u: User):
     cid, conv = _conversation(cid, str(u.id))
     yield _sse({"type": "start", "conversation_id": cid})
@@ -575,68 +776,58 @@ def answer_stream(question: str, cid: str | None, u: User):
     for q, a in conv["turns_text"][-HISTORY_TURNS:]:
         history += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
     work = [{"role": "system", "content": SYSTEM}, *history, {"role": "user", "content": question}]
-    answer = ""
+    state = {"answer": ""}
+    chain = providers()
+    fallback = None                       # why the records answer is used, if it is
     try:
-        for _ in range(MAX_ROUNDS):
-            final = None
-            p = provider()
-            models = [p["model"], *[m for m in p.get("fallbacks", []) if m != p["model"]]]
-            waited = False
-            while final is None:
-                limited = []
-                for m in models:
-                    started = False
-                    try:
-                        for kind, val in _chat_stream(work, TOOL_SPECS, m):
-                            if kind == "text":
-                                started = True
-                                answer += val
-                                yield _sse({"type": "text", "text": val})
-                            else:
-                                final = val
-                        break
-                    except ProviderError as e:
-                        if e.status != 429 or started:
-                            raise
-                        limited.append(e)
-                if final is not None:
-                    break
-                wait = min((e.retry_after or 60) for e in limited)
-                if waited or wait > 20:
-                    raise limited[0]
-                waited = True
-                yield _sse({"type": "status", "text": f"Free plan busy, waiting {int(wait) + 1} s"})
-                time.sleep(wait + 0.5)
-            calls = [c for c in final["tool_calls"] if c["name"]]
-            if not calls:
-                break
-            work.append({"role": "assistant", "content": final["content"] or None,
-                         "tool_calls": [{"id": c["id"] or f"call_{i}", "type": "function", "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
-                                        for i, c in enumerate(calls)]})
-            for i, c in enumerate(calls):
-                yield _sse({"type": "status", "text": STATUS.get(c["name"], "Looking up records")})
-                try:
-                    args = json.loads(c["arguments"] or "{}")
-                except json.JSONDecodeError:
-                    out, err = json.dumps({"INVALID_JSON": (c["arguments"] or "")[:200]}), True
-                else:
-                    out, err = _run_tool(c["name"], args, u)
-                work.append({"role": "tool", "tool_call_id": c["id"] or f"call_{i}", "content": out[:TOOL_CHARS]})
+        if not chain:
+            fallback = "none"
         else:
-            yield _sse({"type": "error", "message": "The question needed too many look-ups. Please ask something narrower."})
-        if answer.strip():
-            conv["turns_text"].append((question, answer))
-        conv["turns"] += 1
-        ops.audit(u.email, "assistant.ask", f"conversation {cid[:8]} turn {conv['turns']}")
-        yield _sse({"type": "done", "conversation_id": cid, "turns_left": MAX_TURNS - conv["turns"]})
+            for _ in range(MAX_ROUNDS):
+                state["final"] = None
+                yield from _model_round(work, chain, state)
+                final = state["final"]
+                calls = [c for c in final["tool_calls"] if c["name"]]
+                if not calls:
+                    break
+                work.append({"role": "assistant", "content": final["content"] or None,
+                             "tool_calls": [{"id": c["id"] or f"call_{i}", "type": "function",
+                                             "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}} for i, c in enumerate(calls)]})
+                for i, c in enumerate(calls):
+                    yield _sse({"type": "status", "text": STATUS.get(c["name"], "Looking up records")})
+                    try:
+                        args = json.loads(c["arguments"] or "{}")
+                    except json.JSONDecodeError:
+                        out = json.dumps({"INVALID_JSON": (c["arguments"] or "")[:200]})
+                    else:
+                        out, _err = _run_tool(c["name"], args, u)
+                    work.append({"role": "tool", "tool_call_id": c["id"] or f"call_{i}", "content": out[:TOOL_CHARS]})
+            else:
+                if not state["answer"].strip():
+                    fallback = "rounds"
     except ProviderError as e:
-        msg = ("The answer service rejected the API key." if e.status in (401, 403) else
-               f"The free plan's limit was reached on every model. Please ask again in about {int(e.retry_after or 60) + 1} seconds."
-               if e.status == 429 else
-               f"The answer service returned an error ({e.status}).")
-        yield _sse({"type": "error", "message": msg})
-    except Exception as e:  # network or malformed stream: say so, never invent an answer
-        yield _sse({"type": "error", "message": f"The server could not reach the answer service ({type(e).__name__})."})
+        fallback = "key" if e.status in (401, 403) else "limit" if e.status == 429 else "error"
+    except Exception:  # network or malformed stream
+        fallback = "error"
+    if fallback:
+        if fallback != "none":
+            import logging
+            logging.getLogger("rinda.assistant").warning("Ask RINDA used the records answer (%s)", fallback)
+        try:
+            text = answer_from_records(question, u)
+        except Exception:  # last resort; answer_from_records should never get here
+            text = "RINDA could not answer just now. [Open the Overview](#/overview)"
+        sep = "\n\n" if state["answer"].strip() else ""
+        yield _sse({"type": "text", "text": sep + text})
+        state["answer"] += sep + text
+    try:
+        if state["answer"].strip():
+            conv["turns_text"].append((question, state["answer"]))
+        conv["turns"] += 1
+        ops.audit(u.email, "assistant.ask", f"conversation {cid[:8]} turn {conv['turns']}" + (f" (records: {fallback})" if fallback else ""))
+    except Exception:  # the audit log must not take the answer down
+        pass
+    yield _sse({"type": "done", "conversation_id": cid, "turns_left": MAX_TURNS - conv["turns"]})
 
 
 # ------------------------------------------------------------------ routes

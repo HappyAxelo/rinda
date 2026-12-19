@@ -19,7 +19,7 @@ class FakeProvider:
     def __init__(self, script):
         self.script, self.calls = list(script), []
 
-    def __call__(self, messages, tools, model=None):
+    def __call__(self, messages, tools, model=None, prov=None):
         self.calls.append({"messages": [dict(m) for m in messages], "tools": tools, "model": model})
         turn = self.script.pop(0)
         for t in turn.get("text", []):
@@ -34,19 +34,38 @@ def enabled(monkeypatch):
     monkeypatch.setenv("RINDA_LLM_API_KEY", "test-not-a-real-key")
 
 
-def test_off_by_default_and_needs_key(roles, monkeypatch, tmp_path):
+def test_switch_and_records_mode(roles, monkeypatch, tmp_path):
     monkeypatch.setattr(AS, "KEY_FILE", str(tmp_path / "none" / "llm_api_key"))   # ignore any real key on this machine
-    monkeypatch.delenv("RINDA_LLM_PROVIDER", raising=False)
-    monkeypatch.delenv("RINDA_ASSISTANT", raising=False)
-    s = roles["supervisor"].get("/api/v1/assistant/status").json()
-    assert s["enabled"] is False and "switched off" in s["reason"] and s["sends_to"] is None
-    assert roles["supervisor"].post("/api/v1/assistant/ask", json={"question": "hi"}, headers=W).status_code == 409
-    monkeypatch.setenv("RINDA_ASSISTANT", "on")
-    monkeypatch.delenv("RINDA_LLM_API_KEY", raising=False)
-    s = roles["supervisor"].get("/api/v1/assistant/status").json()
-    assert s["enabled"] is False and "API key" in s["reason"] and s["provider"] == "groq"
-    monkeypatch.setenv("RINDA_LLM_PROVIDER", "ollama")          # local model: no key needed
-    assert roles["supervisor"].get("/api/v1/assistant/status").json()["enabled"] is True
+    for k in ("RINDA_LLM_PROVIDER", "RINDA_ASSISTANT", "RINDA_LLM_API_KEY", "RINDA_GROQ_API_KEY", "RINDA_GEMINI_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    sup = roles["supervisor"]
+    s = sup.get("/api/v1/assistant/status").json()               # no key: still answers, from the records, nothing sent out
+    assert s["enabled"] is True and s["mode"] == "records" and s["sends_to"] is None
+    ev = sse(sup.post("/api/v1/assistant/ask", json={"question": "Is the forecast up to date?"}, headers=W).text)
+    text = "".join(e["text"] for e in ev if e["type"] == "text")
+    assert ev[-1]["type"] == "done" and "records" in text and "site forecast" in text and "](#/" in text
+    monkeypatch.setenv("RINDA_ASSISTANT", "off")                  # explicit off still wins
+    s = sup.get("/api/v1/assistant/status").json()
+    assert s["enabled"] is False and "switched off" in s["reason"]
+    assert sup.post("/api/v1/assistant/ask", json={"question": "hi"}, headers=W).status_code == 409
+    monkeypatch.delenv("RINDA_ASSISTANT")
+    monkeypatch.setenv("RINDA_LLM_API_KEY", "k1")                 # a key alone switches the model on
+    monkeypatch.setenv("RINDA_GEMINI_API_KEY", "k2")
+    s = sup.get("/api/v1/assistant/status").json()
+    assert s["mode"] == "model" and s["provider"] == "groq" and s["backups"] == ["gemini"]
+    monkeypatch.setenv("RINDA_LLM_PROVIDER", "ollama")           # local model: no key needed
+    assert sup.get("/api/v1/assistant/status").json()["provider"] == "ollama"
+
+
+def test_records_answer_for_every_kind_of_question(roles):
+    me = roles["supervisor"].get("/api/v1/auth/me").json()
+    from security import User
+    u = User(me["id"], me["email"], me["name"], me["role"])
+    for q in ["Is the forecast up to date?", "Which zones face the highest risk this week?", "How reliable are these forecasts?",
+              "Will it rain?", "Are the sensors working?", "What did the last radar pass show?", "Any field inspections?",
+              "Tell me about G0442", "Why is G0442 high?", "hello", "G20-nonexistent"]:
+        t = AS.answer_from_records(q, u)
+        assert t.startswith("Answered straight from RINDA's records") and len(t) > 80, (q, t)
 
 
 def _walk(x, key=None):
@@ -109,12 +128,37 @@ def test_streams_answer_after_tool_call(roles, enabled, monkeypatch):
 
 
 def test_provider_errors_are_plain_messages(roles, enabled, monkeypatch):
-    def limited(messages, tools, model=None):
+    def limited(messages, tools, model=None, prov=None):
         raise AS.ProviderError(429, "rate limited", retry_after=45)
         yield  # pragma: no cover
     monkeypatch.setattr(AS, "_chat_stream", limited)
+    ev = sse(roles["supervisor"].post("/api/v1/assistant/ask", json={"question": "Is the forecast up to date?"}, headers=W).text)
+    assert ev[-1]["type"] == "done" and not any(e["type"] == "error" for e in ev)
+    assert "records" in "".join(e["text"] for e in ev if e["type"] == "text")
+
+
+def test_falls_over_to_backup_provider(roles, enabled, monkeypatch):
+    monkeypatch.setenv("RINDA_GEMINI_API_KEY", "backup")
+    tried = []
+
+    def flaky(messages, tools, model=None, prov=None):
+        tried.append(prov["key"])
+        if prov["key"] == "groq":
+            raise AS.ProviderError(401, "bad key")
+        yield "text", "answered by gemini"
+        yield "final", {"content": "", "tool_calls": [], "finish": "stop"}
+    monkeypatch.setattr(AS, "_chat_stream", flaky)
     ev = sse(roles["supervisor"].post("/api/v1/assistant/ask", json={"question": "hi"}, headers=W).text)
-    assert ev[-1]["type"] == "error" and "limit" in ev[-1]["message"]
+    assert tried[-1] == "gemini" and "answered by gemini" in "".join(e["text"] for e in ev if e["type"] == "text")
+
+
+def test_network_failure_still_answers(roles, enabled, monkeypatch):
+    def down(messages, tools, model=None, prov=None):
+        raise ConnectionError("no route")
+        yield  # pragma: no cover
+    monkeypatch.setattr(AS, "_chat_stream", down)
+    ev = sse(roles["supervisor"].post("/api/v1/assistant/ask", json={"question": "Which zones are most at risk?"}, headers=W).text)
+    assert ev[-1]["type"] == "done" and "records" in "".join(e["text"] for e in ev if e["type"] == "text")
 
 
 def test_parses_openai_style_stream(monkeypatch, enabled):
@@ -151,7 +195,7 @@ def test_signed_in_only_and_rate_limited(app, enabled, monkeypatch):
 def test_rate_limited_model_hands_over(roles, enabled, monkeypatch):
     tried = []
 
-    def provider(messages, tools, model=None):
+    def provider(messages, tools, model=None, prov=None):
         tried.append(model)
         if model == "openai/gpt-oss-120b":
             raise AS.ProviderError(429, "limit", retry_after=40)

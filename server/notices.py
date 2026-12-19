@@ -134,7 +134,12 @@ def build() -> list[dict]:
     st = AS.settings()
     if not st["enabled"]:
         out.append(_n("info", "assistant", "Ask RINDA is switched off", st["reason"],
-                      "Set RINDA_ASSISTANT=on and save a free-plan key in ~/.rinda/llm_api_key (run.ps1 switches it on when the key exists)."))
+                      "Remove RINDA_ASSISTANT=off from the server's settings to switch it back on."))
+    elif st["mode"] == "records":
+        out.append(_n("info", "assistant", "Ask RINDA answers from records only",
+                      "No chat-model key is configured, so Ask RINDA gives short answers read straight from the records.",
+                      "For full answers, set RINDA_LLM_API_KEY to a free Groq key (console.groq.com/keys) in the server's environment "
+                      "(Render: Environment tab) or save it in ~/.rinda/llm_api_key. A RINDA_GEMINI_API_KEY adds a backup provider."))
     return out
 
 
