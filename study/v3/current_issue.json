@@ -1,5 +1,5 @@
 {
-  "issued_utc": "2026-12-18T06:18:06Z",
+  "issued_utc": "2026-12-19T06:49:46Z",
   "horizons": {
     "7": {
       "model_trained_to": "2026-12-05",
@@ -58,14 +58,94 @@
     "sentinel1_last_pass": "2026-12-17",
     "sentinel1_recent_passes": null,
     "sentinel2_last": "2026-12-17",
-    "era5land_last": "2026-12-18",
+    "era5land_last": "2026-12-19",
     "chirps_last": "2026-12-15",
-    "nwp_last": "2026-12-26"
+    "nwp_last": "2026-12-27"
   },
   "weather_outlook": {
-    "source": "ECMWF IFS via Open-Meteo",
-    "error": "ConnectionError",
-    "days": []
+    "source": "ECMWF IFS 0.25 degree via Open-Meteo",
+    "retrieved_utc": "2026-12-19T06:50:23Z",
+    "point": [
+      -1.8731,
+      30.2232
+    ],
+    "days": [
+      {
+        "date": "2026-12-19",
+        "rain_mm": 0.9,
+        "temp_c": 18.4
+      },
+      {
+        "date": "2026-12-20",
+        "rain_mm": 15.4,
+        "temp_c": 17.9
+      },
+      {
+        "date": "2026-12-21",
+        "rain_mm": 4.6,
+        "temp_c": 18.3
+      },
+      {
+        "date": "2026-12-22",
+        "rain_mm": 5.8,
+        "temp_c": 18.2
+      },
+      {
+        "date": "2026-12-23",
+        "rain_mm": 4.8,
+        "temp_c": 18.0
+      },
+      {
+        "date": "2026-12-24",
+        "rain_mm": 6.5,
+        "temp_c": 18.2
+      },
+      {
+        "date": "2026-12-25",
+        "rain_mm": 5.8,
+        "temp_c": 18.1
+      },
+      {
+        "date": "2026-12-26",
+        "rain_mm": 2.6,
+        "temp_c": 18.2
+      },
+      {
+        "date": "2026-12-27",
+        "rain_mm": 4.0,
+        "temp_c": 17.5
+      },
+      {
+        "date": "2026-12-28",
+        "rain_mm": 6.0,
+        "temp_c": 18.6
+      },
+      {
+        "date": "2026-12-29",
+        "rain_mm": 2.6,
+        "temp_c": 19.4
+      },
+      {
+        "date": "2026-12-30",
+        "rain_mm": 1.0,
+        "temp_c": 19.8
+      },
+      {
+        "date": "2026-12-31",
+        "rain_mm": 1.6,
+        "temp_c": 20.3
+      },
+      {
+        "date": "2027-01-01",
+        "rain_mm": 5.0,
+        "temp_c": 18.7
+      },
+      {
+        "date": "2027-01-02",
+        "rain_mm": null,
+        "temp_c": null
+      }
+    ]
   },
   "labels": "E1 corrected",
   "note": "Scored with the stored operational models. No refit and no change to the evaluation. Sentinel-1C and 1D backscatter is put on the Sentinel-1A reference with the frozen E1 offsets before the orbit harmonisation."
