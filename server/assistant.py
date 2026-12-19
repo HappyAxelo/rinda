@@ -641,7 +641,8 @@ def _links(d, n: int = 3) -> list[str]:
 def _fmt(name: str, d: dict) -> str:
     if not isinstance(d, dict):
         return ""
-    if d.get("available") is False or d.get("found") is False or d.get("restricted"):
+    # for forecast_status, "available" only says whether this server can run an update; the dates are still there
+    if (d.get("available") is False and name != "forecast_status") or d.get("found") is False or d.get("restricted"):
         return str(d.get("message") or d.get("reason") or "RINDA has no record for this.")
     L = []
     if name == "forecast_status":

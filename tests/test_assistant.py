@@ -57,6 +57,13 @@ def test_switch_and_records_mode(roles, monkeypatch, tmp_path):
     assert sup.get("/api/v1/assistant/status").json()["provider"] == "ollama"
 
 
+def test_forecast_dates_given_where_updates_cannot_run():
+    """The hosted copy cannot run updates, but must still say how current the forecast is."""
+    t = AS._fmt("forecast_status", {"available": False, "reason": "Updates run elsewhere.", "today": "2026-12-19", "how_to_update": "Updates run elsewhere.",
+                                    "site_forecast_latest_issue": "2026-12-17", "daily_outlook_issue": "2026-12-19", "note": "n"})
+    assert "2026-12-17" in t and "2026-12-19" in t and "Updates run elsewhere." in t
+
+
 def test_records_answer_for_every_kind_of_question(roles):
     me = roles["supervisor"].get("/api/v1/auth/me").json()
     from security import User
