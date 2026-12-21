@@ -229,3 +229,19 @@ def test_places_loads_when_the_app_sits_at_the_filesystem_root(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(places)
+
+
+def test_place_lookup_names_and_locates_a_position(roles, monkeypatch):
+    import places
+    c = roles["viewer"]
+    d = c.get("/api/v1/places/at?lat=-1.84595&lon=30.23163").json()
+    assert d["coordinates"] == "-1.84595, 30.23163" and d["dms"] == "1°50'45.4\"S 30°13'53.9\"E"
+    if places.cells():
+        assert d["where"].startswith("Gasagara cell, Gikomero sector")
+    # the hosted copy has no GADM cells: the bundled sectors still name every point
+    monkeypatch.setattr(places, "cells", lambda: [])
+    d = c.get("/api/v1/places/at?lat=-1.84595&lon=30.23163").json()
+    assert d["where"] == "Gikomero sector, Gasabo district" and "geoBoundaries" in d["source"] and "cell" not in d
+    s = __import__("data").store().sites
+    assert all(places.describe(a, b).get("sector") for a, b in zip(s.latitude, s.longitude))
+    assert c.get("/api/v1/places/at?lat=10&lon=30.2").status_code == 422      # outside Rwanda

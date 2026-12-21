@@ -743,3 +743,24 @@ dialog.modal { border-radius: var(--r); }
 .ask-tbl th, .ask-tbl td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; white-space: nowrap; }
 
 #ovZones[aria-busy="true"] .card-b { opacity: .5; }
+
+/* Place card on the map: name, landmark and GPS coordinates of the selected place */
+.place-card { position: absolute; left: 12px; bottom: 28px; z-index: 600; width: min(340px, calc(100% - 80px)); background: var(--s1); border: 1px solid var(--line-2); border-radius: var(--r); box-shadow: var(--shadow); padding: 12px 14px; display: grid; gap: 8px; }
+.place-card[hidden] { display: none; }
+.place-card header { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+.place-card h4 { margin: 0; font-size: 16px; font-weight: 650; color: var(--ink); overflow-wrap: anywhere; }
+.place-card .pc-k { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--terra); }
+.place-card dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.place-card dt { color: var(--ink-3); }
+.place-card dd { margin: 0; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.place-card .pc-c { display: block; font-size: 15px; user-select: all; }
+.place-card .pc-d { display: block; font-size: 12px; color: var(--ink-2); }
+.place-card .pc-a { display: flex; gap: 6px; flex-wrap: wrap; }
+.place-card .pc-a svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+.place-card .pc-s { margin: 0; font-size: 11.5px; }
+@media (max-width: 900px) { .place-card { position: static; width: auto; border-radius: 0; border-width: 1px 0 0; box-shadow: none; } }
+.mapws.has-side .place-card:not(.in-side) { display: none; }
+.place-card.in-side { position: static; width: auto; border-radius: 0; border-width: 0 0 1px; box-shadow: none; background: var(--brand-soft); padding: 14px 16px; }
+.place-card.in-side[hidden] { display: none; }
+@media (max-width: 900px) { .mapmain .map-tools { bottom: auto; top: 64px; } }
+.leaflet-tooltip.place-pin { font-size: 13px; padding: 4px 8px; border-color: var(--terra); }

@@ -7,6 +7,8 @@ Two optional sources, read only if present, so a location can be given the way a
     hosted copy) answers fall back to coordinates and map squares.
   * Named villages and landmarks from OpenStreetMap (ODbL, may be redistributed with attribution) in
     config/geo/osm_places.json, written by scripts/fetch_osm_places.py.
+  * Sector outlines (geoBoundaries ADM3 from NISR 2012, CC BY 4.0) in config/geo/sectors_area.geojson, written by
+    scripts/make_sector_names.py. Bundled, so the hosted copy names sector and district where it has no cells.
 Cell outlines are GADM's interpretation, not official NISR boundaries; answers say "GADM cell".
 """
 from __future__ import annotations
@@ -19,7 +21,7 @@ from pathlib import Path
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from engine import ROOT
 from security import User, require
@@ -32,6 +34,7 @@ BBOX = (30.14, -1.97, 30.30, -1.81)          # lon0, lat0, lon1, lat1: the monit
 _UP = ROOT.parents[1] if len(ROOT.parents) > 1 else None
 DEFAULT_GADM = _UP / "07_Data" / "Satellite_Repository" / "04_Geospatial_Boundaries" / "Source_Files" / "gadm4.json" if _UP else None
 OSM_FILE = ROOT / "config" / "geo" / "osm_places.json"
+SECTOR_FILE = ROOT / "config" / "geo" / "sectors_area.geojson"
 DIRS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 
 
@@ -101,8 +104,42 @@ def villages() -> list[dict]:
     return json.loads(OSM_FILE.read_text(encoding="utf-8")).get("places", [])
 
 
+@lru_cache(maxsize=1)
+def sectors() -> list[dict]:
+    if not SECTOR_FILE.exists():
+        return []
+    out = []
+    for f in json.loads(SECTOR_FILE.read_text(encoding="utf-8")).get("features", []):
+        g = f["geometry"]
+        out.append({**f["properties"], "bbox": _bbox(g), "geometry": g})
+    return out
+
+
+def sector_at(lat: float, lon: float) -> dict | None:
+    for s in sectors():
+        x0, y0, x1, y1 = s["bbox"]
+        if x0 <= lon <= x1 and y0 <= lat <= y1 and any(
+                _in_ring(lat, lon, poly[0]) and not any(_in_ring(lat, lon, h) for h in poly[1:]) for poly in _rings(s["geometry"])):
+            return s
+    return None
+
+
 def available() -> dict:
-    return {"cells": len(cells()), "villages": len(villages()), "gadm_file_found": gadm_file().exists()}
+    return {"cells": len(cells()), "sectors": len(sectors()), "villages": len(villages()), "gadm_file_found": gadm_file().exists()}
+
+
+def dms(lat: float, lon: float) -> str:
+    """Degrees, minutes and seconds, as many handheld GPS units show them: 1°50'45.4"S 30°13'53.9"E."""
+    def one(v: float, pos: str, neg: str) -> str:
+        a = abs(v)
+        d, m = int(a), int((a * 60) % 60)
+        s = (a * 3600) % 60
+        if round(s, 1) >= 60:
+            s, m = 0.0, m + 1
+        if m >= 60:
+            d, m = d + 1, 0
+        return f"{d}°{m:02d}'{s:04.1f}\"{pos if v >= 0 else neg}"
+    return f"{one(lat, 'N', 'S')} {one(lon, 'E', 'W')}"
 
 
 def cell_at(lat: float, lon: float) -> dict | None:
@@ -166,8 +203,14 @@ def describe(lat: float | None, lon: float | None, name: str | None = None) -> d
     n = near(lat, lon)
     out = {"lat": round(float(lat), 5), "lon": round(float(lon), 5), "coordinates": f"{float(lat):.5f}, {float(lon):.5f}",
            "map_link": at_link(lat, lon, name or f"{float(lat):.5f}, {float(lon):.5f}")}
+    out["dms"] = dms(lat, lon)
     if c:
         out |= {"cell": c["cell"], "sector": c["sector"], "district": c["district"], "where": label(c), "cell_link": cell_link(c)}
+    else:
+        s = sector_at(lat, lon)
+        if s:
+            out |= {"sector": s["sector"], "district": s["district"],
+                    "where": f"{s['sector']} sector" + (f", {s['district']} district" if s["district"] else "")}
     if n:
         out["near"] = n["text"]
     return out
@@ -177,6 +220,17 @@ def cell_by_name(name: str) -> dict | None:
     q = name.strip().lower()
     return next((c for c in cells() if zone_name(c).lower() == q), None) or \
         next((c for c in cells() if c["cell"] and c["cell"].lower() == q.split(" (")[0]), None)
+
+
+@router.get("/places/at")
+def place_at(lat: float = Query(..., ge=-3.0, le=-1.0), lon: float = Query(..., ge=28.8, le=31.0),
+             u: User = Depends(require("read:forecast"))):
+    """How to name and reach one position: cell or sector, nearest named landmark, coordinates in two formats."""
+    d = describe(lat, lon)
+    d["source"] = ("Cell: GADM 4.1 (not official NISR boundaries)." if d.get("cell") else
+                   "Sector: geoBoundaries from NISR, 2012." if d.get("sector") else "Outside the named sectors.") + \
+        (" Landmark: OpenStreetMap." if d.get("near") else "")
+    return d
 
 
 @router.get("/places/cell")

@@ -74,9 +74,10 @@ export async function render(el, st) {
     <div class="mapmain">
       <div class="map" id="svMap" role="region" aria-label="Surveillance map"></div>
       <div class="map-chip" id="mChips"></div>
+      <section class="place-card" id="placeCard" hidden aria-live="polite" aria-label="Selected place"></section>
       <div class="map-tools"><button class="icon-btn" id="mReset" aria-label="Reset map" title="Reset map">${icon('reset')}</button><button class="icon-btn" id="mFull" aria-label="Full screen" title="Full screen">${icon('maximize')}</button></div>
     </div>
-    <aside class="mapside" id="mapside" hidden aria-label="Location details"><header><h3 id="sideTitle"></h3><button class="icon-btn" id="sideClose" aria-label="Close details">${icon('x')}</button></header><div class="body" id="sideBody"></div></aside>
+    <aside class="mapside" id="mapside" hidden aria-label="Location details"><header><h3 id="sideTitle"></h3><button class="icon-btn" id="sideClose" aria-label="Close details">${icon('x')}</button></header><section class="place-card in-side" id="sidePlace" hidden aria-label="Selected place"></section><div class="body" id="sideBody"></div></aside>
   </div>`;
 
   map = makeMap('svMap', { zoom: 13 });
@@ -132,6 +133,7 @@ export async function render(el, st) {
   if (focus) locate(focus);
   const at = (q.get('at') || '').match(/^(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)$/);
   if (at) pinAt([+at[1], +at[2]], q.get('label'));
+  else if (hl.length && !focus) { const p = placeOf(hl[0]); if (p) showPlace(p, hl[0], kindOf(hl[0]), false); }
   if (q.get('cell')) showCell(q.get('cell'), !hl.length && !at && !focus);
 }
 
@@ -144,9 +146,50 @@ function whenSized(fn) {
 
 // #/map?at=lat,lon&label=...: a pin at an exact position, from a place in an answer.
 function pinAt(p, label) {
-  const m = L.marker(p, { title: label || '' }).addTo(map);
-  m.bindTooltip(`<b>${esc(label || 'Selected place')}</b><br>${p[0].toFixed(5)}, ${p[1].toFixed(5)}`, { direction: 'top', offset: [-14, -14], permanent: true });
+  const coords = /^-?\d+\.\d+, ?-?\d+\.\d+$/.test(label || '');
+  showPlace(p, label && !coords ? label : 'Selected place', label && /^(G\d{4}|H\d{4}|G20-[\d-]+)$/.test(label) ? kindOf(label) : '');
   whenSized(() => map.setView(p, 17));
+}
+
+// ------------------------------------------------------------ place card
+// Where a place is and how to reach it: its name, cell or sector, the nearest named landmark and its GPS coordinates,
+// with a pin on the map. One place at a time.
+let placePin = null, placeSeq = 0;
+const kindOf = (id) => (id.startsWith('G20-') ? 'Daily outlook place' : id.startsWith('H') ? 'Registered habitat' : 'Monitoring point');
+function placeHTML(title, kind, lat, lon, d) {
+  const c = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+  const go = `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lon.toFixed(5)}`;
+  const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+  return `<header><div>${kind ? `<div class="pc-k">${esc(kind)}</div>` : ''}<h4>${esc(title)}</h4></div>
+      <button class="icon-btn" data-pc="close" aria-label="Close place details">${icon('x')}</button></header>
+    <dl>${row('Where', d ? esc(d.where || 'Outside the named sectors') : '<span class="hint">Looking up the name…</span>')}
+      ${d ? row('Nearest landmark', d.near ? esc(d.near) : '<span class="hint">No named landmark within 3 km</span>') : ''}
+      ${row('GPS (WGS 84)', `<b class="mono pc-c">${c}</b>${d?.dms ? `<span class="mono pc-d">${esc(d.dms)}</span>` : ''}`)}</dl>
+    <div class="pc-a"><button class="btn sm" data-pc="copy">${icon('copy')}Copy coordinates</button>
+      <a class="btn sm primary" href="${go}" target="_blank" rel="noopener">${icon('send')}Directions</a></div>
+    <p class="hint pc-s">Latitude, longitude in decimal degrees, as phones and GPS units take them.${d?.source ? ` ${esc(d.source)}` : ''}</p>`;
+}
+// Shown on the map, and at the top of the details panel while that is open (on narrower screens it covers the map).
+async function showPlace(p, title, kind = '', zoom = true, inSide = false) {
+  const host = document.getElementById('placeCard'), sh = document.getElementById('sidePlace');
+  if (!host || !map) return;
+  const n = ++placeSeq, [lat, lon] = p;
+  placePin?.remove();
+  placePin = L.marker(p, { title, zIndexOffset: 1000 }).bindTooltip(`<b>${esc(title)}</b>`, { direction: 'top', offset: [-16, -14], permanent: true, className: 'place-pin' }).addTo(map);
+  const paint = (d) => [host, sh].forEach((el) => {
+    el.innerHTML = placeHTML(title, kind, lat, lon, d);
+    el.hidden = el === sh && !inSide;
+    el.querySelector('[data-pc="close"]').addEventListener('click', () => { host.hidden = true; sh.hidden = true; placePin?.remove(); placePin = null; });
+    el.querySelector('[data-pc="copy"]').addEventListener('click', async () => {
+      const t = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+      try { await navigator.clipboard.writeText(t); toast(`Copied ${t}`); } catch (e) { toast(`Copy did not work here. Coordinates: ${t}`, true); }
+    });
+  });
+  paint(null);
+  if (zoom) whenSized(() => map.setView(p, Math.max(map.getZoom(), 16)));
+  let d = null;
+  try { d = await api.get(`/api/places/at?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`); } catch (e) { if (e.cancelled) return; }
+  if (n === placeSeq && host.isConnected && !(host.hidden && sh.hidden)) paint(d || { where: null, source: 'The place name could not be looked up.' });
 }
 
 // #/map?cell=Name (Sector): the cell's outline, and the map zoomed to it.
@@ -399,7 +442,7 @@ const LOAD = {
     body.innerHTML = `<div class="lg">${Object.entries(r.status_labels).filter(([k]) => k !== 'not_assessed').map(([k, l]) => `<span><i style="background:var(${OPS_COLOR[k]})"></i>${l}${r.status_counts[k] ? ` · ${r.status_counts[k]}` : ''}</span>`).join('')}<span><i class="dm" style="background:var(--ink)"></i>Approved mission target</span></div>
       ${r.restricted ? `<p class="hint" style="margin:0">${esc(r.message)}</p>` : counts.length ? '' : `<p class="nodata" style="margin:0">No operational records yet. Markers appear when inspections are assigned.</p>`}`;
     (r.points || []).forEach((p) => L.marker([p.lat, p.lon], { pane: 'p-ops', icon: shape('', css(OPS_COLOR[p.status]), 17), title: `${p.site_id}: ${p.label}` })
-      .bindTooltip(`<b class="mono">${esc(p.site_id)}</b><br>${esc(p.label)}${p.officer ? `<br>${esc(p.officer)} · due ${p.due}` : ''}`).on('click', () => openSite(p.site_id)).addTo(groups.ops));
+      .bindTooltip(`<b class="mono">${esc(p.site_id)}</b><br>${esc(p.label)}${p.officer ? `<br>${esc(p.officer)} · due ${p.due}` : ''}`).on('click', () => openSite(p.site_id, [p.lat, p.lon])).addTo(groups.ops));
     (r.mission_targets || []).forEach((t) => L.marker([t.lat, t.lon], { pane: 'p-ops', icon: shape('dm', css('--ink'), 13), title: `${t.mission}: ${t.kind} target` })
       .bindTooltip(`<b class="mono">${esc(t.site_id)}</b><br>${t.kind === 'treatment' ? 'Treatment mission target' : 'Inspection flight target'} · ${esc(t.mission)}`).addTo(groups.ops));
   },
@@ -410,6 +453,7 @@ function side(title) {
   const s = document.getElementById('mapside');
   disposeIn(s);
   s.hidden = false; document.getElementById('mapws').classList.add('has-side');
+  document.getElementById('sidePlace').hidden = true;
   document.getElementById('sideTitle').innerHTML = title;
   setTimeout(() => map?.invalidateSize(), 60);
   return document.getElementById('sideBody');
@@ -419,10 +463,14 @@ function closeSide() {
   disposeIn(s); s.hidden = true; document.getElementById('mapws').classList.remove('has-side');
   setTimeout(() => map?.invalidateSize(), 60);
 }
-function openSite(id) { loadSummary(side(`<span class="mono">${esc(id)}</span>`), id, ST); }
+function openSite(id, at = null) {
+  loadSummary(side(`<span class="mono">${esc(id)}</span>`), id, ST);
+  const p = at || placeOf(id);
+  if (p) showPlace(p, id, kindOf(id), false, true);
+}
 
 async function locate(id) {
-  if (id.startsWith('G20-')) { const p = placeOf(id); if (p) { highlight([id]); setTimeout(() => map?.setView(p, 17), 500); } return; }
+  if (id.startsWith('G20-')) { const p = placeOf(id); if (p) { highlight([id]); showPlace(p, id, kindOf(id), false); setTimeout(() => map?.setView(p, 17), 500); } return; }
   const s = ST.boot.sites.find((x) => x.site_id === id);
   if (s) map.setView([s.latitude, s.longitude], 16);
   openSite(id);
@@ -492,7 +540,7 @@ function search(input, box) {
             if (boundsLayer.cells[name]) { S.cell = name; document.getElementById('mArea').value = name; fit(); reloadAll(); }
             else if (r.onboarded) { S.cell = ''; document.getElementById('mArea').value = ''; fit(); reloadAll(); }
             else toast(`${name} is not onboarded. RINDA holds data for the Gikomero pilot only.`, true);
-          } else { map.setView([r.lat, r.lon], 16); openSite(r.id); }
+          } else { map.setView([r.lat, r.lon], 16); openSite(r.id, [r.lat, r.lon]); }
         }));
       } catch (e) { /* cancelled or offline */ }
     }, 220);
