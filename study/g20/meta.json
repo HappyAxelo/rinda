@@ -1,7 +1,7 @@
 {
- "issue_date": "2026-12-21",
+ "issue_date": "2026-12-22",
  "last_pass": "2026-12-20",
- "data_age_days": 1,
+ "data_age_days": 2,
  "resolution_m": 20,
  "area": "Gikomero Sector plus 1 km buffer",
  "cells": 164180,
@@ -467,83 +467,83 @@
  "days": [
   {
    "ahead": 7,
-   "date": "2026-12-28",
-   "lead_from_pass": 8,
-   "alert_line": 0.218,
-   "image": "d7.png",
-   "candidate_cells": 27,
-   "skill_pr_auc": 0.5624,
-   "skill_pr_auc_B1": 0.5237
-  },
-  {
-   "ahead": 8,
    "date": "2026-12-29",
    "lead_from_pass": 9,
    "alert_line": 0.206,
-   "image": "d8.png",
+   "image": "d7.png",
    "candidate_cells": 31,
    "skill_pr_auc": 0.5681,
    "skill_pr_auc_B1": 0.5305
   },
   {
-   "ahead": 9,
+   "ahead": 8,
    "date": "2026-12-30",
    "lead_from_pass": 10,
    "alert_line": 0.208,
-   "image": "d9.png",
+   "image": "d8.png",
    "candidate_cells": 27,
    "skill_pr_auc": 0.563,
    "skill_pr_auc_B1": 0.5283
   },
   {
-   "ahead": 10,
+   "ahead": 9,
    "date": "2026-12-31",
    "lead_from_pass": 11,
    "alert_line": 0.209,
-   "image": "d10.png",
+   "image": "d9.png",
    "candidate_cells": 25,
    "skill_pr_auc": 0.5446,
    "skill_pr_auc_B1": 0.5194
   },
   {
-   "ahead": 11,
+   "ahead": 10,
    "date": "2027-01-01",
    "lead_from_pass": 12,
    "alert_line": 0.249,
-   "image": "d11.png",
+   "image": "d10.png",
    "candidate_cells": 18,
    "skill_pr_auc": 0.4869,
    "skill_pr_auc_B1": 0.4346
   },
   {
-   "ahead": 12,
+   "ahead": 11,
    "date": "2027-01-02",
    "lead_from_pass": 13,
    "alert_line": 0.233,
-   "image": "d12.png",
+   "image": "d11.png",
    "candidate_cells": 23,
    "skill_pr_auc": 0.5272,
    "skill_pr_auc_B1": 0.4608
   },
   {
-   "ahead": 13,
+   "ahead": 12,
    "date": "2027-01-03",
    "lead_from_pass": 14,
    "alert_line": 0.228,
-   "image": "d13.png",
+   "image": "d12.png",
    "candidate_cells": 26,
    "skill_pr_auc": 0.5477,
    "skill_pr_auc_B1": 0.4939
   },
   {
-   "ahead": 14,
+   "ahead": 13,
    "date": "2027-01-04",
    "lead_from_pass": 15,
    "alert_line": 0.205,
-   "image": "d14.png",
+   "image": "d13.png",
    "candidate_cells": 30,
    "skill_pr_auc": 0.5646,
    "skill_pr_auc_B1": 0.508
+  },
+  {
+   "ahead": 14,
+   "date": "2027-01-05",
+   "lead_from_pass": 16,
+   "alert_line": 0.202,
+   "image": "d14.png",
+   "candidate_cells": 31,
+   "skill_pr_auc": 0.5588,
+   "skill_pr_auc_B1": 0.5033
   }
  ],
  "candidates": 28,
